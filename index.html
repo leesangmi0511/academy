@@ -4917,6 +4917,8 @@ function renderReviewerHome(){
     +'<div style="font-size:15px;font-weight:800;margin-bottom:4px">🔍 '+dEsc(ME.name)+'님 (수습실장 · 일지 검토)</div>'
     +'<div style="font-size:12px;color:var(--t2);line-height:1.7">관리자일지 <b>검토</b>와 <b>본인 일지 작성</b>만 쓸 수 있는 계정이에요. 학생 명단·상담·수납·평가 등 학생 관련 메뉴는 열리지 않아요.</div></div>'
     +'<button class="btn" onclick="openTlj()">🧑\u200D💼 관리자일지 — 검토 · 내 일지 쓰기</button>'
+    +'<button class="btn ghost" style="border-color:var(--g);color:var(--g)" onclick="openWkPlan()">🗓 주간 계획 — 검토 · 내 계획</button>'
+    +'<button class="btn ghost" style="border-color:var(--am);color:var(--am)" onclick="openWorkBoard()">📋 업무 현황판 (열람)</button>'
     +'<button class="btn ghost" style="border-color:var(--acc);color:var(--acc)" onclick="openRevTeachers()">👩\u200D🏫 선생님 명단 ('+((DB.cfg&&DB.cfg.teachers)||[]).filter(function(t){ return t&&t.name; }).length+'명)</button>'
     +'<button class="btn ghost" onclick="openMyPw2()">🔑 내 비밀번호 변경</button>';
 }
@@ -9480,8 +9482,8 @@ function wbUnhide(k){
 var _wbShowHid=false;
 function wbHidTgl(){ _wbShowHid=!_wbShowHid; _renderWorkBoard(); }
 function openWorkBoard(){
-  if(ME && ME.role!=='owner' && !canFeat('workboard')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
-  if(!isAdminLevel()){ toast('관리자 이상만 볼 수 있어요','var(--rd)'); return; }
+  if(ME && ME.role!=='owner' && ME.role!=='reviewer' && !canFeat('workboard')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
+  if(!isAdminLevel() && !(ME&&ME.role==='reviewer')){ toast('관리자 이상만 볼 수 있어요','var(--rd)'); return; }
   var go=function(){ _renderWorkBoard(); };
   if(typeof _meetings==='undefined' || _meetings===null){
     toast('불러오는 중…');
@@ -9936,8 +9938,8 @@ function srRun(){
   out.innerHTML=h;
 }
 function openWkPlan(){
-  if(ME && ME.role!=='owner' && !canFeat('wkplan')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
-  if(!isAdminLevel()){ toast('관리자 이상만 이용할 수 있어요','var(--rd)'); return; }
+  if(ME && ME.role!=='owner' && ME.role!=='reviewer' && !canFeat('wkplan')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
+  if(!isAdminLevel() && !(ME&&ME.role==='reviewer')){ toast('관리자 이상만 이용할 수 있어요','var(--rd)'); return; }
   _wkFor=ME.name; _wkCur=_wkKey();
   _renderWkPlan();
 }
@@ -9948,12 +9950,19 @@ function _renderWkPlan(){
   var mine=(_wkFor===ME.name);
   var h='<div class="ov open" id="ov-wkplan" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
     +'<div class="mt2">🗓 주간 계획</div>'
-    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px">'+(isOw?'팀장회의에서 정리한 일주일 계획입니다. 본인과 원장만 볼 수 있어요.':'팀장회의에서 정리한 일주일 계획을 넣어두세요. 요일을 정하면 그 순서로 정렬되고, 일지를 쓸 때 체크해서 완료 처리할 수 있어요. 본인과 원장님만 봅니다.')+'</div>';
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px">'+(isOw?'팀장회의에서 정리한 일주일 계획입니다. 본인과 원장만 볼 수 있어요.':(ME&&ME.role==='reviewer')?'관리자들의 주간 계획을 검토용으로 열람할 수 있어요. 수정·추가는 [내 계획] 탭에서 본인 것만 가능합니다.':'팀장회의에서 정리한 일주일 계획을 넣어두세요. 요일을 정하면 그 순서로 정렬되고, 일지를 쓸 때 체크해서 완료 처리할 수 있어요. 본인과 원장님만 봅니다.')+'</div>';
   if(isOw){
     var names=[ME.name];
     ((DB.cfg&&DB.cfg.admins)||[]).forEach(function(a){ if(a&&a.name&&names.indexOf(a.name)<0) names.push(a.name); });
     Object.keys(DB.wkplan||{}).forEach(function(nm){ if(names.indexOf(nm)<0) names.push(nm); });
     h+='<div class="rank-tab-row" style="margin-bottom:10px">'+names.map(function(nm){ return '<div class="rank-tab'+(_wkFor===nm?' on':'')+'" onclick="_wkFor=\''+dEsc(nm)+'\';_renderWkPlan()">'+dEsc(nm===ME.name?'원장(나)':nm)+'</div>'; }).join('')+'</div>';
+    mine=(_wkFor===ME.name);
+  } else if(ME&&ME.role==='reviewer'){
+    var rvnames=[ME.name];
+    ((DB.cfg&&DB.cfg.admins)||[]).forEach(function(a){ if(a&&a.name&&rvnames.indexOf(a.name)<0) rvnames.push(a.name); });
+    if(rvnames.indexOf(_wkFor)<0) _wkFor=ME.name;
+    h+='<div class="rank-tab-row" style="margin-bottom:10px">'+rvnames.map(function(nm){ return '<div class="rank-tab'+(_wkFor===nm?' on':'')+'" onclick="_wkFor=\''+dEsc(nm)+'\';_renderWkPlan()">'+(nm===ME.name?'✍ 내 계획':dEsc(nm))+'</div>'; }).join('')+'</div>';
+    if(_wkFor!==ME.name) h+='<div style="font-size:11px;color:var(--pu);background:var(--s1);border:1px solid var(--pu);border-radius:10px;padding:7px 11px;margin-bottom:10px;font-weight:700">🔍 검토 전용 — '+dEsc(_wkFor)+'님의 계획을 열람만 할 수 있어요</div>';
     mine=(_wkFor===ME.name);
   }
   h+='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
