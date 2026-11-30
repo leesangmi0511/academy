@@ -4908,7 +4908,12 @@ function renderHome() {
 // ── 수습실장(일지 검토 전용) 홈 ──
 function renderReviewerHome(){
   var el=document.getElementById('home-body'); if(!el) return;
-  el.innerHTML='<div style="background:var(--s1);border:1px solid var(--s3);border-radius:var(--r);padding:16px;margin-bottom:12px">'
+  el.innerHTML='<div class="ubadge">'
+    +'<div style="width:28px;height:28px;border-radius:7px;background:var(--s2);color:var(--pu);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">🔍</div>'
+    +'<span style="font-size:13px;font-weight:600;flex:1">'+dEsc(ME.name)+' (수습실장)</span>'
+    +'<button onclick="logout()" style="font-size:11px;color:var(--t2);background:none;border:none;cursor:pointer;margin-left:6px">로그아웃</button>'
+    +'</div>'
+    +'<div style="background:var(--s1);border:1px solid var(--s3);border-radius:var(--r);padding:16px;margin-bottom:12px">'
     +'<div style="font-size:15px;font-weight:800;margin-bottom:4px">🔍 '+dEsc(ME.name)+'님 (수습실장 · 일지 검토)</div>'
     +'<div style="font-size:12px;color:var(--t2);line-height:1.7">관리자일지 <b>검토</b>와 <b>본인 일지 작성</b>만 쓸 수 있는 계정이에요. 학생 명단·상담·수납·평가 등 학생 관련 메뉴는 열리지 않아요.</div></div>'
     +'<button class="btn" onclick="openTlj()">🧑\u200D💼 관리자일지 — 검토 · 내 일지 쓰기</button>'
