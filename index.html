@@ -4912,7 +4912,29 @@ function renderReviewerHome(){
     +'<div style="font-size:15px;font-weight:800;margin-bottom:4px">🔍 '+dEsc(ME.name)+'님 (수습실장 · 일지 검토)</div>'
     +'<div style="font-size:12px;color:var(--t2);line-height:1.7">관리자일지 <b>검토</b>와 <b>본인 일지 작성</b>만 쓸 수 있는 계정이에요. 학생 명단·상담·수납·평가 등 학생 관련 메뉴는 열리지 않아요.</div></div>'
     +'<button class="btn" onclick="openTlj()">🧑\u200D💼 관리자일지 — 검토 · 내 일지 쓰기</button>'
+    +'<button class="btn ghost" style="border-color:var(--acc);color:var(--acc)" onclick="openRevTeachers()">👩\u200D🏫 선생님 명단 ('+((DB.cfg&&DB.cfg.teachers)||[]).filter(function(t){ return t&&t.name; }).length+'명)</button>'
     +'<button class="btn ghost" onclick="openMyPw2()">🔑 내 비밀번호 변경</button>';
+}
+// 수습실장: 선생님 명단 (이름만 · 열람 전용)
+function openRevTeachers(){
+  if(!(ME&&(ME.role==='reviewer'||ME.role==='owner'))){ toast('권한이 없어요','var(--rd)'); return; }
+  var T=((DB.cfg&&DB.cfg.teachers)||[]).filter(function(t){ return t&&t.name; });
+  var A=((DB.cfg&&DB.cfg.admins)||[]).filter(function(a){ return a&&a.name; });
+  var ex=document.getElementById('ov-revtch'); if(ex) ex.remove();
+  var h='<div class="ov open" id="ov-revtch" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">👩\u200D🏫 선생님 명단</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px">열람 전용 — 이름만 표시됩니다 (연락처·학생 정보는 보이지 않아요)</div>'
+    +'<div style="font-size:12px;font-weight:800;margin:4px 0 6px">강사 ('+T.length+'명)</div>'
+    +'<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:4px 12px;margin-bottom:12px">'
+    +(T.length?T.map(function(t){ return '<div style="padding:8px 0;border-bottom:1px solid var(--s2);font-size:13px;font-weight:600">👩\u200D🏫 '+dEsc(t.name)+'</div>'; }).join(''):'<div style="font-size:12px;color:var(--t3);padding:10px 0;text-align:center">등록된 강사가 없어요</div>')
+    +'</div>'
+    +'<div style="font-size:12px;font-weight:800;margin:4px 0 6px">관리자 ('+A.length+'명)</div>'
+    +'<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:4px 12px;margin-bottom:12px">'
+    +(A.length?A.map(function(a){ return '<div style="padding:8px 0;border-bottom:1px solid var(--s2);font-size:13px;font-weight:600">🧑\u200D💼 '+dEsc(admLabel(a.name))+'</div>'; }).join(''):'<div style="font-size:12px;color:var(--t3);padding:10px 0;text-align:center">등록된 관리자가 없어요</div>')
+    +'</div>'
+    +'<button class="btn ghost" onclick="document.getElementById(\'ov-revtch\').remove()">닫기</button>'
+    +'</div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
 }
 // 강사 필터 칩 렌더 (관리자 전용)
 function teacherFilterChips() {
