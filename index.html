@@ -5931,6 +5931,7 @@ function addReviewer(){
   var pw=(window.prompt(nm+' 계정의 비밀번호를 정하세요 (4자리 이상)')||'').trim();
   if(!pw || pw.length<4){ toast('비밀번호는 4자리 이상으로 해주세요','var(--rd)'); return; }
   DB.cfg.reviewer={name:nm, pw:pw, made:today()};
+  try{ _fbProvisionOne('reviewer', nm, pw); }catch(e){}
   try{ logChange('수습실장 계정 생성', nm); }catch(e){}
   saveAll(); renderAdminListBody();
   toast('🔍 '+nm+' 계정을 만들었어요 — [관리자] 탭에서 이 이름으로 로그인합니다','var(--g)');
@@ -5940,7 +5941,10 @@ function setReviewerPw(){
   var _rv=DB.cfg.reviewer; if(!_rv||!_rv.name) return;
   var pw=(window.prompt(_rv.name+'의 새 비밀번호 (4자리 이상)')||'').trim();
   if(!pw || pw.length<4){ toast('비밀번호는 4자리 이상으로 해주세요','var(--rd)'); return; }
+  var _oldPw=_rv.pw;
   _rv.pw=pw; _rv.pwChanged={date:today(), ts:Date.now()};
+  try{ _fbRotate('reviewer', _rv.name, _oldPw, pw); }catch(e){}
+  try{ _fbProvisionOne('reviewer', _rv.name, pw); }catch(e){}
   try{ logChange('수습실장 비밀번호 변경', _rv.name); }catch(e){}
   saveAll(); renderAdminListBody(); toast('비밀번호를 바꿨어요 ✓','var(--g)');
 }
@@ -6479,7 +6483,7 @@ function _renderTlj(){
   var ex=document.getElementById('ov-tlj'); if(ex) ex.remove();
   var isOw=(ME&&ME.role==='owner');
   var admins=((DB.cfg&&DB.cfg.admins)||[]).map(function(a){return a&&a.name?a.name:'';}).filter(Boolean);
-  var h='<div class="ov open" id="ov-tlj" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+  var h='<div class="ov open" id="ov-tlj" onclick="if(event.target===this&&!(window.ME&&ME.role===\'reviewer\'))this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
     +'<div class="mt2">🧑‍💼 관리자일지'+(isOw?' (조회·점수)':(ME&&ME.role==='reviewer')?' (수습실장 검토)':'')+'</div>';
   var isRev=(ME&&ME.role==='reviewer');
   if(isRev){
@@ -6771,18 +6775,38 @@ function _tljRenderFiles(){
 function tljFilePick(inp){
   var files=Array.prototype.slice.call(inp.files||[]); inp.value='';
   files.forEach(function(file){
-    if(file.size>600*1024){ toast('「'+file.name+'」은 600KB를 넘어 첨부할 수 없어요','var(--rd)'); return; }
+    var isImg=/^image\//.test(file.type||'') || /\.(png|jpe?g|webp|bmp|gif|heic)$/i.test(file.name||'');
+    if(!isImg && file.size>600*1024){ toast('「'+file.name+'」은 600KB를 넘어요 — 사진은 자동 압축되지만, 한글·PDF는 600KB 이하로 줄여서 올려주세요','var(--rd)'); return; }
     var fid='tf'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     toast('「'+file.name+'」 올리는 중…');
-    new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split(',')[1]||''); }; r.onerror=rej; r.readAsDataURL(file); })
-    .then(function(b64){
-      return _FS.set('academy/tljfile_'+fid, {name:file.name, type:file.type||'', size:file.size, data:b64, ts:Date.now(), by:(ME?ME.name:'')});
-    }).then(function(){
+    var prep;
+    if(isImg && file.size>560*1024){
+      // 사진·캡쳐는 자동 압축 (매뉴얼 첨부와 동일)
+      prep=_manShrinkImage(file).then(function(sh){ return {b64:sh.b64, type:sh.type||'image/jpeg', size:sh.size||0, name:String(file.name||'사진').replace(/\.(png|webp|bmp|heic)$/i,'.jpg')}; });
+    } else {
+      prep=new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res({b64:String(r.result).split(',')[1]||'', type:file.type||'', size:file.size, name:file.name}); }; r.onerror=rej; r.readAsDataURL(file); });
+    }
+    prep.then(function(fx){
+      if(!fx.b64 || fx.b64.length*0.75>700*1024){ throw {code:'TOO_BIG'}; }
+      return _FS.set('academy/tljfile_'+fid, {name:fx.name, type:fx.type, size:fx.size||Math.round(fx.b64.length*0.75), data:fx.b64, ts:Date.now(), by:(ME?ME.name:'')})
+        .then(function(resp){
+          if(resp && resp.error){ throw {code:'SRV', st:resp.error.status||resp.error.code||'', msg:resp.error.message||''}; }
+          return fx;
+        });
+    }).then(function(fx){
       if(!Array.isArray(window._tljFiles)) window._tljFiles=[];
-      window._tljFiles.push({fid:fid, name:file.name, size:file.size});
+      window._tljFiles.push({fid:fid, name:fx.name, size:fx.size||0});
       _tljRenderFiles();
-      toast('📎 「'+file.name+'」 첨부됨 — 저장을 눌러야 일지에 기록됩니다','var(--g)');
-    }).catch(function(){ toast('「'+file.name+'」 첨부 실패 — 인터넷을 확인하세요','var(--rd)'); });
+      toast('📎 「'+fx.name+'」 첨부됨 — 저장을 눌러야 일지에 기록됩니다','var(--g)');
+    }).catch(function(err){
+      if(err && err.code==='TOO_BIG'){ toast('「'+file.name+'」이 압축 후에도 너무 커요 — 캡쳐를 나눠서 올려주세요','var(--rd)'); return; }
+      if(err && err.code==='SRV'){
+        var perm=String(err.st||'').indexOf('PERMISSION')>=0 || String(err.msg||'').indexOf('permission')>=0 || String(err.st)==='403';
+        toast('「'+file.name+'」 첨부 실패 — '+(perm?'서버 보안 계정 문제예요. 원장님께 [서버 보안 잠금 → 1단계 재실행]을 요청하세요':'잠시 후 다시 시도해주세요'),'var(--rd)');
+        return;
+      }
+      toast('「'+file.name+'」 첨부 실패 — 인터넷을 확인하세요','var(--rd)');
+    });
   });
 }
 function tljFileRm(i){
@@ -9522,7 +9546,7 @@ function _renderWorkBoard(){
       +(isOwWb?'<button onclick="wbHideIdx('+i+')" style="flex-shrink:0;font-size:11px;background:none;border:none;color:var(--rd);cursor:pointer;padding:2px 4px">삭제</button>':'')
       +'</div>';
   }
-  var h='<div class="ov open" id="ov-workboard" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+  var h='<div class="ov open" id="ov-workboard" onclick="if(event.target===this&&!(window.ME&&ME.role===\'reviewer\'))this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
     +'<div class="mt2">📋 업무 현황판</div>'
     +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px">회의·일지·매뉴얼의 할 일을 모든 관리자가 함께 봅니다. (완료는 이번 달 기준)</div>'
     +'<div style="display:flex;gap:6px;margin-bottom:12px;font-size:11px;font-weight:700">'
@@ -9948,7 +9972,7 @@ function _renderWkPlan(){
   var ex=document.getElementById('ov-wkplan'); if(ex) ex.remove();
   var isOw=(ME&&ME.role==='owner');
   var mine=(_wkFor===ME.name);
-  var h='<div class="ov open" id="ov-wkplan" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+  var h='<div class="ov open" id="ov-wkplan" onclick="if(event.target===this&&!(window.ME&&ME.role===\'reviewer\'))this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
     +'<div class="mt2">🗓 주간 계획</div>'
     +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px">'+(isOw?'팀장회의에서 정리한 일주일 계획입니다. 본인과 원장만 볼 수 있어요.':(ME&&ME.role==='reviewer')?'관리자들의 주간 계획을 검토용으로 열람할 수 있어요. 수정·추가는 [내 계획] 탭에서 본인 것만 가능합니다.':'팀장회의에서 정리한 일주일 계획을 넣어두세요. 요일을 정하면 그 순서로 정렬되고, 일지를 쓸 때 체크해서 완료 처리할 수 있어요. 본인과 원장님만 봅니다.')+'</div>';
   if(isOw){
@@ -12852,6 +12876,7 @@ function slProvision(){
   ((DB.cfg&&DB.cfg.admins)||[]).forEach(function(a){ if(a&&a.name) members.push({role:'admin',name:a.name,pw:a.pw||'7193455'}); });
   if(DB.cfg&&DB.cfg.adminPw) members.push({role:'admin',name:'관리자',pw:DB.cfg.adminPw});
   ((DB.cfg&&DB.cfg.teachers)||[]).forEach(function(t){ if(t&&t.name) members.push({role:'teacher',name:t.name,pw:t.pw||'7193455'}); });
+  if(DB.cfg&&DB.cfg.reviewer&&DB.cfg.reviewer.name) members.push({role:'reviewer',name:DB.cfg.reviewer.name,pw:DB.cfg.reviewer.pw||'7193455'});
   var el=document.getElementById('sl-log'); if(el) el.innerHTML='';
   var ownerTok=null, okN=0, failN=0;
   var p=Promise.resolve();
@@ -14210,8 +14235,10 @@ _loadFirebase().then(function() {
           else { try{ toast('유형 강의 은행 불러오기 실패 — 인터넷 확인 후 새로고침하세요','var(--rd)'); }catch(_e){} }
         });
     })();
-    // 데이터 로드 후 자동 로그인 시도
-    if(!tryAutoLogin()){ var _ap0=document.getElementById('app'); if(_ap0) _ap0.style.display='none'; }
+    // 데이터 로드 후 자동 로그인 시도 (실패 시 3초 뒤 1회 재시도 — 명단이 늦게 로드돼도 튕기지 않게)
+    if(!tryAutoLogin()){ var _ap0=document.getElementById('app'); if(_ap0) _ap0.style.display='none';
+      setTimeout(function(){ try{ if(!ME && localStorage.getItem('ac_autologin') && tryAutoLogin()){ var _a1=document.getElementById('app'); if(_a1) _a1.style.display=''; } }catch(e){} }, 3000);
+    }
     // 자동 백업: 로드 15초 후(유형은행 로드 대기) 1회 + 1시간마다 확인(하루 1회만 저장됨)
     setTimeout(function(){ autoBackupTick(); }, 15000);
     if(!window._autoBkTimer) window._autoBkTimer = setInterval(function(){ autoBackupTick(); }, 3600000);
@@ -14246,7 +14273,9 @@ _loadFirebase().then(function() {
   }).catch(function(e) {
     console.warn('FB load failed:', e);
     applyDB(null);
-    if(!tryAutoLogin()){ var _ap0=document.getElementById('app'); if(_ap0) _ap0.style.display='none'; }  // 오프라인에서도 자동 로그인
+    if(!tryAutoLogin()){ var _ap0=document.getElementById('app'); if(_ap0) _ap0.style.display='none';
+      setTimeout(function(){ try{ if(!ME && localStorage.getItem('ac_autologin') && tryAutoLogin()){ var _a1=document.getElementById('app'); if(_a1) _a1.style.display=''; } }catch(e){} }, 3000);
+    }  // 오프라인에서도 자동 로그인
     setTimeout(function(){ autoBackupTick(); }, 15000);
     if(!window._autoBkTimer) window._autoBkTimer = setInterval(function(){ autoBackupTick(); }, 3600000);
   });
