@@ -6549,6 +6549,61 @@ function saveAdminEval() {
   renderAdminHome();
 }
 
+// ═══ 🏆 관리자 순위·점수 상세 (원장 전용) ═══
+function _adminScoreDetail(name){
+  var a=((DB.cfg&&DB.cfg.admins)||[]).find(function(x){ return x&&x.name===name; })||{};
+  var mst=(typeof calcAdminMeetStats==='function')?calcAdminMeetStats(name):null;
+  var tst=(typeof calcAdminTljStats==='function')?calcAdminTljStats(name):null;
+  var ust=(typeof calcAdminUpgStats==='function')?calcAdminUpgStats(name):null;
+  var dst=(typeof calcAdminDutyScore==='function')?calcAdminDutyScore(name):null;
+  var adj=(mst?mst.adj:0)+(tst?tst.adj:0)+(ust?ust.adj:0);
+  var hasEv=(a.adminEvalTotal!==undefined);
+  var base=Math.max(0,Math.min(100,(hasEv?a.adminEvalTotal:0)+adj));
+  var total=dst?Math.round(base*0.6+dst.score*0.4):base;
+  return {a:a, mst:mst, tst:tst, ust:ust, dst:dst, adj:adj, hasEv:hasEv, ev:hasEv?a.adminEvalTotal:0, evDate:a.adminEvalDate||'', base:base, total:total};
+}
+function openAdminRank(){
+  if(!(ME&&ME.role==='owner')){ toast('원장 전용 페이지예요','var(--rd)'); return; }
+  if(typeof _meetings==='undefined'||!_meetings||!_meetings.length){
+    _FS.get('academy/meetings').then(function(doc){ try{ if(doc&&doc.fields&&doc.fields.list){ var arr=_FS._fromFS(doc.fields.list)||[]; if(arr.length){ _meetings=arr; var ex2=document.getElementById('ov-adminrank'); if(ex2){ ex2.remove(); openAdminRank(); } } } }catch(e){} }).catch(function(){});
+  }
+  var admins=((DB.cfg&&DB.cfg.admins)||[]).filter(function(x){ return x&&x.name; });
+  if(!admins.length){ toast('등록된 관리자가 없어요','var(--rd)'); return; }
+  var ds=admins.map(function(x){ return _adminScoreDetail(x.name); });
+  ds.sort(function(p2,q2){ return q2.total-p2.total; });
+  var ex=document.getElementById('ov-adminrank'); if(ex) ex.remove();
+  var ym=getYearMonth();
+  var h='<div class="ov open" id="ov-adminrank" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">🏆 관리자 순위 — '+ym.replace('-','년 ')+'월</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">원장님만 보는 화면이에요. <b>종합 = (평가+보정) 60% + 분장표 40%</b> · 같은 점수는 공동 순위입니다.</div>';
+  ds.forEach(function(d){
+    var rank=1+ds.filter(function(o){ return o.total>d.total; }).length;
+    var medal=rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':rank+'위';
+    var a=d.a;
+    h+='<div style="background:var(--s1);border:1px solid '+(rank===1?'var(--am)':'var(--s3)')+';border-radius:12px;padding:11px 13px;margin-bottom:9px">'
+      +'<div style="display:flex;align-items:center;gap:8px"><span style="font-size:15px;font-weight:800;flex-shrink:0">'+medal+'</span>'
+      +'<span style="font-size:14px;font-weight:800;flex:1">'+dEsc(a.name||'')+(a.title?' <span style="font-size:10px;color:var(--acc);font-weight:700">'+dEsc(a.title)+'</span>':'')+'</span>'
+      +'<span style="font-size:17px;font-weight:900;color:'+(d.total>=80?'var(--g)':d.total>=60?'var(--acc)':'var(--am)')+'">'+d.total+'점</span></div>'
+      +progBar(d.total,{h:8})
+      +'<div style="margin-top:7px;font-size:11px;line-height:1.7;color:var(--te)">'
+      +'<div style="display:flex;justify-content:space-between;gap:8px"><span>👔 기본 평가 (10항목 상·중·하)</span><b style="flex-shrink:0">'+(d.hasEv?(d.ev+'점'+(d.evDate?' <span style="font-weight:400;color:var(--t3)">'+dEsc(d.evDate)+'</span>':'')):'<span style="color:var(--rd)">미실시 — 0점 처리</span>')+'</b></div>'
+      +'<div style="display:flex;justify-content:space-between;gap:8px"><span>📔 일지 — 이번 달 작성 '+(d.tst?d.tst.days:0)+'일 · 할 일 처리 '+(d.tst?d.tst.linked:0)+'건'+(d.tst&&d.tst.hours?' · '+d.tst.hours+'시간':'')+'</span><b style="flex-shrink:0;color:'+((d.tst&&d.tst.adj<0)?'var(--rd)':'var(--g)')+'">'+((d.tst&&d.tst.adj>0)?'+':'')+(d.tst?d.tst.adj:0)+'</b></div>'
+      +(d.mst?'<div style="display:flex;justify-content:space-between;gap:8px"><span>⏰ 회의 기한 — 기한 내 처리율 '+(d.mst.rate===null?'—':d.mst.rate+'%')+(d.mst.noDl?' · 기한 없는 회의 '+d.mst.noDl+'건':'')+'</span><b style="flex-shrink:0;color:'+(d.mst.adj<0?'var(--rd)':'var(--g)')+'">'+(d.mst.adj>0?'+':'')+d.mst.adj+'</b></div>':'<div style="display:flex;justify-content:space-between;gap:8px"><span>⏰ 회의 기한 — 참여한 회의 없음</span><b style="flex-shrink:0;color:var(--t3)">0</b></div>')
+      +'<div style="display:flex;justify-content:space-between;gap:8px"><span>💡 업그레이드 — 제안 '+(d.ust?d.ust.proposed:0)+'건 · 확정 '+(d.ust?d.ust.confirmed:0)+'건</span><b style="flex-shrink:0;color:var(--g)">+'+(d.ust?d.ust.adj:0)+'</b></div>'
+      +'<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--s3);margin-top:3px;padding-top:3px"><span>= 평가·일지 점수 <span style="color:var(--t3)">(평가 '+(d.hasEv?d.ev:0)+(d.adj>=0?' +':' ')+d.adj+' 보정)</span></span><b style="flex-shrink:0">'+d.base+'점</b></div>'
+      +progBar(d.base,{h:5,m:'margin:2px 0'})
+      +(d.dst?('<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px"><span>🧭 분장표 — '+d.dst.weeks+'주 · 체크 '+d.dst.ck+'건 중 확인 인정 '+d.dst.ok+'건 <span style="color:var(--t3)">(기대 몫 주 '+d.dst.quota+'단계)</span></span><b style="flex-shrink:0">'+d.dst.score+'점</b></div>'+progBar(d.dst.score,{h:5,m:'margin:2px 0'}))
+        :'<div style="margin-top:4px;color:var(--t3)">🧭 분장표 — 이번 달 체크 기록 없음 (종합은 평가·일지 점수 그대로)</div>')
+      +'<div style="margin-top:5px;background:var(--s2);border-radius:8px;padding:5px 9px;font-size:10.5px;color:var(--t2)">'
+      +(d.dst?('종합 = '+d.base+'×0.6 + '+d.dst.score+'×0.4 = <b style="color:var(--pu)">'+d.total+'점</b>'):('종합 = 평가·일지 점수 그대로 <b style="color:var(--pu)">'+d.total+'점</b>'))
+      +'</div>'
+      +'</div></div>';
+  });
+  h+='<div style="font-size:10px;color:var(--t3);line-height:1.6;margin:2px 0 8px">＊ 보정 규칙 — 일지: 작성 12일↑+5 · 8일↑+3 · 4일↑+1 · 0일 -5, 할 일 처리 5건↑+5 · 2건↑+3 · 1건+1 / 회의: 기한 내 90%↑+10 ~ 30%↓-10, 기한 없는 회의 1건당 -5 / 업그레이드: 제안 +1, 확정 1건 +3 · 2건↑ +5 / 분장표: 확인◎ 인정 체크 ÷ 기대 몫 (주별 평균)</div>'
+    +'<button class="btn" style="background:var(--pu)" onclick="document.getElementById(\'ov-adminrank\').remove();openAdminEval()">👔 관리자 평가 하러 가기</button>'
+    +'<button class="btn ghost" onclick="document.getElementById(\'ov-adminrank\').remove()">닫기</button></div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+}
 // ═══ 관리자일지 (관리자 업무일지 · 회의 할 일 연동 → 관리자 점수 반영) ═══
 function _tljList(name){ if(!DB.tlj) DB.tlj={}; if(!Array.isArray(DB.tlj[name])) DB.tlj[name]=[]; return DB.tlj[name]; }
 function calcAdminTljStats(name){
@@ -11982,6 +12037,7 @@ function renderAdminHome() {
          if(canFeat('teval')) bs+='<button onclick="openTeacherEvalMenu()" style="flex:1;font-size:12px;color:var(--acc);background:var(--s1);border:1.5px solid var(--acc);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📋 강사 평가</button>';
          if(canFeat('rank')) bs+='<button onclick="openEvalPeriod()" style="flex:1;font-size:12px;color:var(--g);background:var(--s1);border:1.5px solid var(--g);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📊 기간 조회</button><button onclick="openRankSummary()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🏆 순위 합산</button><button onclick="openTReport()" style="flex:1;font-size:12px;color:var(--te);background:var(--s1);border:1.5px solid var(--s3);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📄 강사 성적표</button>';
          return bs?'<div style="display:flex;gap:8px;margin-bottom:10px">'+bs+'</div>':''; })()
+     + (ME&&ME.role==='owner'?'<div style="display:flex;gap:8px;margin-bottom:10px"><button onclick="openAdminRank()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🏆 관리자 순위·점수 상세 (원장 전용)</button></div>':'')
      + (canFeat('rank')?'<div style="display:flex;gap:8px;margin-bottom:10px"><button onclick="openMetricRank()" style="flex:1;font-size:12px;color:var(--acc);background:var(--s1);border:1.5px solid var(--acc);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🔍 항목별 순위 (상담·퇴원율 등)</button></div>':'')
      + (function(){ var bs='';
          if(canFeat('sync')) bs+='<button onclick="openSyncModal()" style="flex:1;font-size:12px;color:var(--am);background:var(--s1);border:1.5px solid var(--am);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🔄 학원→과제 동기화</button>';
