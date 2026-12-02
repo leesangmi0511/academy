@@ -6462,10 +6462,16 @@ function openAdminEval() {
     var tst = (typeof calcAdminTljStats==='function') ? calcAdminTljStats(a.name) : null;
     var ust = (typeof calcAdminUpgStats==='function') ? calcAdminUpgStats(a.name) : null;
     var adjSum = (mst?mst.adj:0) + (tst?tst.adj:0) + (ust?ust.adj:0);
+    var dst = (typeof calcAdminDutyScore==='function') ? calcAdminDutyScore(a.name) : null;
     if(mst && mst.adj!==0) score += ' · 회의기한 '+(mst.adj>0?'+':'')+mst.adj;
     if(tst && tst.adj!==0) score += ' · 일지 '+(tst.adj>0?'+':'')+tst.adj;
     if(ust && ust.adj!==0) score += ' · 업그레이드 +'+ust.adj;
-    if(a.adminEvalTotal!==undefined && adjSum!==0) score += ' → 종합 '+Math.max(0,Math.min(100,a.adminEvalTotal+adjSum))+'점';
+    if(dst) score += ' · 분장표 '+dst.score+'점';
+    if(a.adminEvalTotal!==undefined){
+      var baseT=Math.max(0,Math.min(100,a.adminEvalTotal+adjSum));
+      if(dst) score += ' → 종합 '+Math.round(baseT*0.6+dst.score*0.4)+'점 (60:40)';
+      else if(adjSum!==0) score += ' → 종합 '+baseT+'점';
+    }
     h += '<button onclick="document.getElementById(\'ov-admineval-menu\').remove();openAdminEvalFor(\''+a.name+'\')" '
        + 'style="width:100%;text-align:left;background:var(--s2);border:1px solid var(--s3);border-radius:var(--rs);padding:12px 14px;margin-bottom:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center">'
        + '<span style="font-size:14px;font-weight:600">'+a.name+(a.title?' <span style="font-size:10.5px;color:var(--acc);font-weight:700">'+a.title+'</span>':'')+'</span>'
@@ -7771,14 +7777,71 @@ function _renderDuty(){
     if(ch) body+='<div class="sl2" style="margin:12px 0 7px"><div class="d8" style="background:var(--pu)"></div>'+dEsc(cat.cat)+'</div>'+ch;
   });
   var pcAll=tot?Math.round(done/tot*100):0;
+  var ownSc='';
+  if(ME&&ME.role==='owner'){
+    var admW=((DB.cfg&&DB.cfg.admins)||[]).filter(function(a){ return a&&a.name; });
+    if(admW.length){
+      var stW=_dutyWeekStats(wk), qT=_dutyAdminQuota(), qN=Math.max(1,Math.ceil(qT/admW.length));
+      ownSc='<div style="background:var(--s1);border:1px solid var(--pu);border-radius:10px;padding:8px 11px;margin-bottom:8px">'
+        +'<div style="font-size:11px;font-weight:800;color:var(--pu);margin-bottom:3px">👑 팀장별 확인 연동 점수 <span style="font-size:9px;color:var(--t3);font-weight:500">원장만 보여요 · 기대 몫 주 '+qN+'단계</span></div>'
+        +admW.map(function(a){
+          var mine=stW.tm.filter(function(e){ return e.by===a.name; });
+          var v=mine.filter(function(e){ return stW.conf[e.item]; }).length;
+          var pts=Math.min(100,Math.round(v/qN*100));
+          return '<div style="display:flex;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid var(--s2);font-size:11px">'
+            +'<b style="flex:1">'+dEsc(a.name)+'</b>'
+            +'<span style="color:var(--t2)">체크 '+mine.length+' · 인정 '+v+'</span>'
+            +'<b style="color:'+(pts>=80?'var(--g)':pts>0?'var(--am)':'var(--t3)')+'">'+pts+'점</b></div>';
+        }).join('')
+        +'<div style="font-size:9px;color:var(--t3);margin-top:4px;line-height:1.5">＊ 본인이 체크한 팀장 단계 중, 같은 업무에 지시▼·확인◎·면담■·승인◆ 체크가 있는 것만 인정 — 월 평균이 관리자 평가 종합(평가·일지 60 + 분장표 40)에 반영돼요</div>'
+        +'</div>';
+    }
+  }
   h+='<div style="display:flex;gap:6px;margin-bottom:4px;font-size:11px;font-weight:700">'
     +'<span style="flex:1;text-align:center;background:var(--s2);color:var(--pu);border-radius:8px;padding:7px 0">이번 보기 '+done+'/'+tot+'단계</span>'
     +'<span style="flex:1;text-align:center;background:'+(pcAll===100?'var(--gl)':'var(--s2)')+';color:'+(pcAll===100?'var(--g)':'var(--am)')+';border-radius:8px;padding:7px 0">진행 '+pcAll+'%</span></div>'
+    +ownSc
     +(isCur?'':'<div style="font-size:10px;color:var(--am);font-weight:700;margin-bottom:4px;text-align:center">지난/다음 주 보기 — 체크는 이번 주에서만 (원장은 가능)</div>')
     +body
     +'<button class="btn ghost" style="margin-top:8px" onclick="document.getElementById(\'ov-duty\').remove()">닫기</button>'
     +'</div></div>';
   document.body.insertAdjacentHTML('beforeend', h);
+}
+// ── 분장표 확인 연동 점수 (원장 전용 · 확인◎가 떨어진 체크만 인정) ──
+var DUTY_CONF_TAGS={'지시':1,'확인':1,'면담':1,'승인':1};
+function _dutyAdminQuota(){ var t=0; DUTY_DATA.forEach(function(c){ c.items.forEach(function(it){ it.steps.forEach(function(st){ if(st.r==='팀장') t++; }); }); }); return t; }
+function _dutyWeekStats(wk){
+  var seen={};
+  _dutyCk().forEach(function(e){ if(!e||e.wk!==wk) return; var k=e.item+'|'+e.si; if(!seen[k]||(e.ts||0)>(seen[k].ts||0)) seen[k]=e; });
+  var conf={}, tm=[];
+  Object.keys(seen).forEach(function(k){ var e=seen[k];
+    var st=null; DUTY_DATA.forEach(function(c){ c.items.forEach(function(it){ if(it.id===e.item&&it.steps[e.si]) st=it.steps[e.si]; }); });
+    if(!st) return;
+    if(DUTY_CONF_TAGS[st.t]) conf[e.item]=1;
+    if(st.r==='팀장') tm.push(e);
+  });
+  return {conf:conf, tm:tm};
+}
+function calcAdminDutyScore(name){
+  var ym=getYearMonth();
+  var weeks={};
+  _dutyCk().forEach(function(e){ if(!e||!e.wk) return;
+    var mon=(e.wk||'').slice(0,7), sun='';
+    try{ var d2=new Date(new Date(e.wk).getTime()+6*86400000); sun=d2.getFullYear()+'-'+('0'+(d2.getMonth()+1)).slice(-2); }catch(_x){}
+    if(mon===ym||sun===ym) weeks[e.wk]=1;
+  });
+  var wks=Object.keys(weeks); if(!wks.length) return null;
+  var T=_dutyAdminQuota();
+  var N=Math.max(1,((DB.cfg&&DB.cfg.admins)||[]).filter(function(a){ return a&&a.name; }).length);
+  var quota=Math.max(1,Math.ceil(T/N));
+  var sum=0, ckN=0, okN=0;
+  wks.forEach(function(wk){ var st=_dutyWeekStats(wk);
+    var mine=st.tm.filter(function(e){ return e.by===name; });
+    var v=mine.filter(function(e){ return st.conf[e.item]; }).length;
+    ckN+=mine.length; okN+=v;
+    sum+=Math.min(100,Math.round(v/quota*100));
+  });
+  return {score:Math.round(sum/wks.length), weeks:wks.length, ck:ckN, ok:okN, quota:quota};
 }
 function dutyTgl(item,si){
   if(!dutyCan()) return;
