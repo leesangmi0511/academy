@@ -1561,6 +1561,7 @@ function _mergeServerDB(d){
     DB.stickers=_mergeNameMap(DB.stickers, d.stickers, gone);
     DB.wkmiss=_mergeById(DB.wkmiss||[], d.wkmiss, gone);
     DB.tjform=_mergeById(DB.tjform||[], d.tjform, gone);
+    DB.dutyck=_mergeById(DB.dutyck||[], d.dutyck, gone);
     (function(){ if(!Array.isArray(DB.notices)) DB.notices=[];
       var nL=DB.notices, nS=(d.notices||[]); var nmap={}; nL.forEach(function(x){ if(x&&x.id) nmap[x.id]=x; });
       nS.forEach(function(x){ if(!x||!x.id) return; var l=nmap[x.id];
@@ -1608,7 +1609,7 @@ function _mergeServerDB(d){
 function _dbPayload(nchunks, ver){
   return {cfg: DB.cfg, subj: DB.subj, stu: DB.stu, evalHistory: DB.evalHistory||{}, typeBank: [],
     withdrawn: DB.withdrawn||[], tlj: DB.tlj||{}, myTodos: DB.myTodos||{}, upg: DB.upg||{},
-    manuals: DB.manuals||{}, tchChanges: DB.tchChanges||[], gone: DB.gone||[], wkplan: DB.wkplan||{}, cal: DB.cal||[], notices: DB.notices||[], stickers: DB.stickers||{}, wkmiss: DB.wkmiss||[], tjform: DB.tjform||[],
+    manuals: DB.manuals||{}, tchChanges: DB.tchChanges||[], gone: DB.gone||[], wkplan: DB.wkplan||{}, cal: DB.cal||[], notices: DB.notices||[], stickers: DB.stickers||{}, wkmiss: DB.wkmiss||[], tjform: DB.tjform||[], dutyck: DB.dutyck||[],
     tbChunks: nchunks, tbVer: ver, tbCount: (_tbReady ? (DB.typeBank||[]).length : (_srvTbMeta.cnt||0))};
 }
 function saveAll() {
@@ -1636,6 +1637,7 @@ function saveAll() {
     try{ localStorage.setItem('ac_stickers', JSON.stringify(DB.stickers||{})); }catch(_e){}
     try{ localStorage.setItem('ac_wkmiss', JSON.stringify(DB.wkmiss||[])); }catch(_e){}
     try{ localStorage.setItem('ac_tjform', JSON.stringify(DB.tjform||[])); }catch(_e){}
+    try{ localStorage.setItem('ac_dutyck', JSON.stringify(DB.dutyck||[])); }catch(_e){}
     var _ver = Date.now();
     if(_tbReady){
       _idbSet('tb', {items:(DB.typeBank||[]).slice(), ver:_ver}); // 용량 제한 없는 기기 백업(서버 저장 전에 먼저 — 서버 중단 시 복구용)
@@ -2385,6 +2387,7 @@ var PERM_ROLES = [ {k:'staff',label:'행정팀'}, {k:'admin',label:'관리자'},
 var PERM_FEATS = [
   {k:'f_tlj',label:'🧑‍💼 관리자일지'},
   {k:'f_tjform',label:'📑 팀장일지 양식 (전달·실행·확인·면담·보고)'},
+  {k:'f_duty',label:'🧭 업무 분장표 (영역별 역할·태그 현황판)'},
   {k:'f_wkplan',label:'🗓 주간 계획'},
   {k:'f_cal',label:'📅 업무 캘린더'},
   {k:'f_mytodos',label:'📆 날짜별 할 일'},
@@ -2406,7 +2409,7 @@ function canFeat(k){
   if(ME.role==='owner') return true;
   return permAllowed('f_'+k, ME.role);
 }
-var PERM_DEFAULT = { f_tjform:{staff:1,admin:0,teacher:0}, home:{staff:1,admin:1,teacher:1}, progress:{staff:1,admin:1,teacher:1}, consult:{staff:1,admin:1,teacher:1}, calendar:{staff:1,admin:1,teacher:1}, tuition:{staff:1,admin:0,teacher:0}, diagnosis:{staff:1,admin:1,teacher:1},
+var PERM_DEFAULT = { f_tjform:{staff:1,admin:0,teacher:0}, f_duty:{staff:1,admin:1,teacher:0}, home:{staff:1,admin:1,teacher:1}, progress:{staff:1,admin:1,teacher:1}, consult:{staff:1,admin:1,teacher:1}, calendar:{staff:1,admin:1,teacher:1}, tuition:{staff:1,admin:0,teacher:0}, diagnosis:{staff:1,admin:1,teacher:1},
   m_gyomu:{staff:0,admin:1,teacher:0}, m_haengjung:{staff:1,admin:0,teacher:0} };
 function permAllowed(tab, role){
   if(role==='owner') return true;   // 원장은 항상 허용
@@ -5008,6 +5011,7 @@ function renderReviewerHome(){
     +'<button class="btn" onclick="openTlj()">🧑\u200D💼 관리자일지 — 검토 · 내 일지 쓰기</button>'
     +'<button class="btn ghost" style="border-color:var(--g);color:var(--g)" onclick="openWkPlan()">🗓 주간 계획 — 검토 · 내 계획</button>'
     +'<button class="btn ghost" style="border-color:var(--am);color:var(--am)" onclick="openWorkBoard()">📋 업무 현황판 (열람)</button>'
+    +'<button class="btn ghost" style="border-color:var(--pu);color:var(--pu)" onclick="openDuty()">🧭 업무 분장표</button>'
     +'<button class="btn ghost" style="border-color:var(--acc);color:var(--acc)" onclick="openRevTeachers()">👩\u200D🏫 선생님 명단 ('+((DB.cfg&&DB.cfg.teachers)||[]).filter(function(t){ return t&&t.name; }).length+'명)</button>'
     +'<button class="btn ghost" onclick="openMyPw2()">🔑 내 비밀번호 변경</button>';
 }
@@ -7604,6 +7608,185 @@ function odOkAll(name){
   var n=0; ownerDoneList(name).forEach(function(it){ if(!DB.cfg.doneOk[it.k]){ DB.cfg.doneOk[it.k]={date:today()}; n++; } });
   _odTrim(); try{ logChange('처리한 일 전체 확인', name+' '+n+'건'); }catch(e){}
   saveAll(); _renderTlj(); toast('👑 '+n+'건 모두 확인했어요','var(--g)');
+}
+// ═══ 🧭 업무 분장표 (표1 영역별 업무 + 표2 역할 태그 — 주 단위 진행 현황판) ═══
+var DUTY_TAGS={
+  '지시':{sym:'▼', grp:'하향', who:'실장', mean:'업무의 내용·담당·기한·기준을 정해 하달', roles:['owner','staff','reviewer'], c:'#dc2626', bg:'#fef2f2'},
+  '확인':{sym:'◎', grp:'하향', who:'실장·관리자', mean:'일지 검토, 주간계획 일치율 점검, 완료 여부 검증', roles:['owner','staff','reviewer','admin'], c:'#b45309', bg:'#fff7ed'},
+  '면담':{sym:'■', grp:'하향', who:'실장·팀장', mean:'단순 피드백(팀장) 또는 복무 태도 개선 면담(실장)', roles:['owner','staff','reviewer','admin'], c:'#9333ea', bg:'#f5f3ff'},
+  '전달':{sym:'▶', grp:'상향·현장', who:'팀장', mean:'실장 지시를 소속 강사에게 축약 없이 전달 및 이해 확인', roles:['owner','admin'], c:'#1e40af', bg:'#eff6ff'},
+  '실행':{sym:'▲', grp:'상향·현장', who:'팀장·강사', mean:'현장에서 직접 수행 (출제, 보강, 교재검사 등)', roles:['owner','admin','teacher'], c:'#059669', bg:'#f0fdf4'},
+  '보고':{sym:'▲', grp:'상향·현장', who:'팀장', mean:'기한 내 결과 및 지연 사유를 상위 관리자에게 보고', roles:['owner','admin'], c:'#0e7490', bg:'#ecfeff'},
+  '승인':{sym:'◆', grp:'행정·통제', who:'이사·원장', mean:'강의실 최종 배정, 강사 휴가, 환불/퇴원 최종 결재', roles:['owner','staff'], c:'#be123c', bg:'#fff1f2'},
+  '조율':{sym:'↔', grp:'행정·통제', who:'행정', mean:'셔틀 노선 협의, 청라-검단 명단 대조, 일정 조율', roles:['owner','staff'], c:'#4f46e5', bg:'#eef2ff'},
+  '지원':{sym:'+', grp:'행정·통제', who:'행정', mean:'시험지 출력, 교재 입출고, 시설 세팅 등 현장 지원', roles:['owner','staff'], c:'#525b6b', bg:'#f4f5f7'},
+  '입력':{sym:'+', grp:'행정·통제', who:'행정', mean:'아카, 학원친구, 과제앱 기초 전산 등록', roles:['owner','staff'], c:'#525b6b', bg:'#f4f5f7'}
+};
+var DUTY_DATA=[
+ {cat:'신규 유입과 반 편성', items:[
+  {id:'lvt', name:'레벨테스트', tools:'NAS: 시험지 보관 · 관리앱: 점수기록', steps:[
+    {r:'실장',t:'지시',x:'출제 가이드라인 하달'},{r:'실장',t:'확인',x:'테스트지 검토 및 난이도 승인'},
+    {r:'팀장',t:'실행',x:'부서별 문항 출제'},{r:'팀장',t:'보고',x:'채점 기준 및 결과표 제출'},
+    {r:'이사(행정)',t:'지원',x:'접수, 시험지 배부'},{r:'이사(행정)',t:'입력',x:'기본 데이터 관리앱 입력'}]},
+  {id:'newreg', name:'신규생 등록 배정', tools:'NAS: 시간표 취합 · 엑셀·구글시트', steps:[
+    {r:'실장',t:'확인',x:'신규생 반 최종 승인'},{r:'실장',t:'입력',x:'루트탑강의실앱 명단 총괄 반영'},
+    {r:'팀장',t:'확인',x:'신규생 진도 파악·교재 지정'},{r:'팀장',t:'전달',x:'담당 강사 사전 미팅'},
+    {r:'이사(행정)',t:'입력',x:'수강료 수납, 학원친구/아카 등록'},{r:'이사(행정)',t:'조율',x:'셔틀 탑승 배정'}]},
+  {id:'cls', name:'반 편성 및 시간표', tools:'학원친구/아카(현) · 루트탑강의실앱(추후)', steps:[
+    {r:'실장',t:'지시',x:'각 캠퍼스 학기별 시간표 초안 작성'},{r:'실장',t:'확인',x:'반별 정원 및 개설 승인'},
+    {r:'팀장',t:'보고',x:'부서별 반 편성 의견 제출'},{r:'팀장',t:'전달',x:'확정 시간표 소속 강사 전달'},
+    {r:'이사(행정)',t:'승인',x:'강의실 배정 (이사 확정)'},{r:'이사(행정)',t:'조율',x:'셔틀 노선 가용성 검토'}]}]},
+ {cat:'재원생 수업 및 관리', items:[
+  {id:'bookchk', name:'진도 및 교재 검사', tools:'NAS: 교재검사표 · 관리앱: 피드백 기록', steps:[
+    {r:'실장',t:'지시',x:'표준 진도율 기준 수립'},{r:'실장',t:'확인',x:'교재검사 일정 공지 및 결과 총괄'},
+    {r:'팀장',t:'전달',x:'검사 일정 강사 전달'},{r:'팀장',t:'실행',x:'교재 전수 검사'},{r:'팀장',t:'보고',x:'진도 지연 보강 대책 보고'},
+    {r:'이사(행정)',t:'지원',x:'교재 입고 및 재고 관리'},{r:'이사(행정)',t:'확인',x:'배부 수량 대조'}]},
+  {id:'att', name:'출결 및 보강', tools:'학원친구/아카: 출결 · 루트탑강의실앱(영상보강 등)', steps:[
+    {r:'실장',t:'확인',x:'전체 결석·지각 현황 점검'},{r:'실장',t:'지시',x:'보강 운영 규정 확정'},
+    {r:'팀장',t:'실행',x:'결석생 보강 계획(대면/영상) 수립'},{r:'팀장',t:'확인',x:'강사 실행 추적'},
+    {r:'이사(행정)',t:'지원',x:'셔틀 미탑승·무단결석 유선 확인'},{r:'이사(행정)',t:'승인',x:'빈 강의실 승인 (이사)'}]},
+  {id:'hwapp', name:'과제앱 운영', tools:'루트탑강의실앱', steps:[
+    {r:'실장',t:'확인',x:'강의실앱 권한 관리'},{r:'실장',t:'지시',x:'정답·영상 업로드 기한 지시'},
+    {r:'팀장',t:'실행',x:'소속 반별 진도배정, 빠른정답 입력'},{r:'팀장',t:'실행',x:'결석생 영상 지정'},
+    {r:'이사(행정)',t:'지원',x:'시스템 오류 접수'},{r:'이사(행정)',t:'입력',x:'원생 계정 등록 지원'}]}]},
+ {cat:'상담 및 퇴원 방어', items:[
+  {id:'csl', name:'정기 및 수시 상담', tools:'학원친구/아카 · 루트탑강의실앱', steps:[
+    {r:'실장',t:'지시',x:'학기별 상담 주간 설정'},{r:'실장',t:'확인',x:'상담 기록 누락 점검'},
+    {r:'팀장',t:'전달',x:'부서 강사 정기 상담(월 1회) 독려'},{r:'팀장',t:'확인',x:'상담록 점검 및 보고'},
+    {r:'이사(행정)',t:'지원',x:'상담 기록 아카-과제앱 연동 관리'}]},
+  {id:'wd', name:'퇴원 징후 및 방어', tools:'아카: 상담기록·퇴원처리 · 루트탑강의실앱(추후)', steps:[
+    {r:'실장',t:'면담',x:'퇴원 위험군 2차 심층 면담 주도'},{r:'실장',t:'지시',x:'환불 방어책 마련'},
+    {r:'팀장',t:'확인',x:'퇴원 징후(결석·성적) 1차 파악'},{r:'팀장',t:'보고',x:'징후 즉각 실장 보고'},
+    {r:'이사(행정)',t:'지원',x:'수강료 정산 및 환불 규정 안내'},{r:'이사(행정)',t:'승인',x:'최종 퇴원 승인 (이사)'}]},
+  {id:'civil', name:'학부모 민원 응대', tools:'유선 연락 · 학원친구', steps:[
+    {r:'실장',t:'면담',x:'강사 관련 중대 민원 1차 중재'},{r:'실장',t:'보고',x:'원장·이사 보고'},
+    {r:'팀장',t:'실행',x:'일상적 학습 문의 응대'},{r:'팀장',t:'보고',x:'통제 불가 민원 즉시 실장 보고'},
+    {r:'이사(행정)',t:'지원',x:'데스크 1차 민원 접수 및 소관 부서 연결'}]}]},
+ {cat:'루틴 및 조직 관리', items:[
+  {id:'tlj', name:'일지 및 주간계획', tools:'관리앱(관리자일지)', steps:[
+    {r:'실장',t:'확인',x:'팀장 일지 매일 검토·피드백'},{r:'실장',t:'승인',x:'토 23:59 주간계획 승인'},
+    {r:'팀장',t:'실행',x:'본인 일지 매일 작성 (지시 5단계)'},{r:'팀장',t:'보고',x:'주간계획 기한 내 제출'},
+    {r:'이사(행정)',t:'지원',x:'관리자 일지 앱 데이터 백업'}]},
+  {id:'meet', name:'회의 및 공지', tools:'NAS · 관리자앱: 회의록 · 원내 메신저 공지', steps:[
+    {r:'실장',t:'실행',x:'관리자 회의 진행, 회의록 작성'},{r:'실장',t:'확인',x:'조치번호 관리'},
+    {r:'팀장',t:'전달',x:'회의 결정사항 소속 강사 전달'},{r:'팀장',t:'보고',x:'이행 여부 중간 점검 및 보고'},
+    {r:'이사(행정)',t:'지원',x:'회의실 세팅 및 회의 자료 사전 출력'}]},
+  {id:'hr', name:'강사 면담 및 근태', tools:'관리앱: 피드백기록 · 별지 면담 기록지', steps:[
+    {r:'실장',t:'면담',x:'지시 3회 미이행·태도 문제 면담'},{r:'실장',t:'확인',x:'복무 (휴가/병가) 1차 검토'},
+    {r:'팀장',t:'면담',x:'단순 업무 피드백 (진도/과제)'},{r:'팀장',t:'보고',x:'보강 계획 첨부하여 근태 신청'},
+    {r:'이사(행정)',t:'승인',x:'복무 최종 승인 (이사), 급여 반영'},{r:'이사(행정)',t:'확인',x:'강사 평가 근거 누적'}]}]}
+];
+function dutyCan(){
+  if(!ME) return false;
+  if(ME.role==='owner'||ME.role==='reviewer') return true;
+  if(ME.role==='staff'||ME.role==='admin'||ME.role==='teacher') return canFeat('duty');
+  return false;
+}
+function _dutyCk(){ if(!Array.isArray(DB.dutyck)) DB.dutyck=[]; return DB.dutyck; }
+function _dutyFind(wk,item,si){
+  var hit=null; _dutyCk().forEach(function(e){ if(e&&e.wk===wk&&e.item===item&&e.si===si){ if(!hit||(e.ts||0)>(hit.ts||0)) hit=e; } });
+  return hit;
+}
+function _dutyRoleOk(tag){
+  if(!ME) return false;
+  if(ME.role==='owner') return true;
+  var tg=DUTY_TAGS[tag]; return !!(tg && tg.roles.indexOf(ME.role)>=0);
+}
+var _dutyWk=null, _dutyFilt='전체', _dutyLegend=false;
+function openDuty(){
+  if(!dutyCan()){ toast('업무 분장표 권한이 없어요 — 원장님이 [권한 관리]에서 열 수 있어요','var(--rd)'); return; }
+  _dutyWk=_wkKey(); _renderDuty();
+}
+function dutyNav(d){ _dutyWk=_wkKey(new Date(new Date(_dutyWk).getTime()+d*7*86400000)); _renderDuty(); }
+function _renderDuty(){
+  var ex=document.getElementById('ov-duty'); if(ex) ex.remove();
+  var wk=_dutyWk||_wkKey();
+  var isCur=(wk===_wkKey());
+  var tot=0, done=0;
+  var roleFilts=['전체','실장','팀장','이사(행정)','내 역할'];
+  var h='<div class="ov open" id="ov-duty" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">🧭 업무 분장표</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:8px;line-height:1.6">영역별 업무가 <b>실장 → 팀장 → 이사(행정)</b> 역할 태그로 어디까지 진행됐는지 주 단위로 봅니다. 자기 역할의 단계를 누르면 완료 체크돼요. (원장은 모두 체크·해제 가능)</div>'
+    +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">'
+    +'<button onclick="dutyNav(-1)" style="font-size:14px;background:var(--s1);border:1px solid var(--s3);border-radius:9px;padding:4px 12px;cursor:pointer;color:var(--te)">◀</button>'
+    +'<span style="font-size:13px;font-weight:800">'+_wkLabel(wk)+'</span>'
+    +'<button onclick="dutyNav(1)" style="font-size:14px;background:var(--s1);border:1px solid var(--s3);border-radius:9px;padding:4px 12px;cursor:pointer;color:var(--te)">▶</button></div>'
+    +'<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">'
+    +roleFilts.map(function(fx){ return '<span onclick="_dutyFilt=\''+fx+'\';_renderDuty()" style="font-size:10.5px;font-weight:700;padding:4px 10px;border-radius:12px;cursor:pointer;border:1px solid '+(_dutyFilt===fx?'var(--pu)':'var(--s3)')+';background:'+(_dutyFilt===fx?'var(--pu)':'var(--s1)')+';color:'+(_dutyFilt===fx?'#fff':'var(--t2)')+'">'+fx+'</span>'; }).join('')
+    +'<span onclick="_dutyLegend=!_dutyLegend;_renderDuty()" style="margin-left:auto;font-size:10.5px;font-weight:700;padding:4px 10px;border-radius:12px;cursor:pointer;border:1px solid var(--acc);background:'+(_dutyLegend?'var(--acc)':'var(--s1)')+';color:'+(_dutyLegend?'#fff':'var(--acc)')+'">'+(_dutyLegend?'▲':'')+' 태그 설명</span></div>';
+  if(_dutyLegend){
+    h+='<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:4px 12px;margin-bottom:10px">';
+    [['Top-Down (하향)','하향'],['Bottom-Up (상향·현장)','상향·현장'],['Support & Gate (행정·통제)','행정·통제']].forEach(function(g){
+      h+='<div style="font-size:10.5px;font-weight:800;color:var(--t3);padding:7px 0 2px">'+g[0]+'</div>';
+      Object.keys(DUTY_TAGS).forEach(function(k){ var tg=DUTY_TAGS[k]; if(tg.grp!==g[1]) return;
+        h+='<div style="display:flex;gap:7px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--s2)">'
+          +'<span style="flex-shrink:0;font-size:10px;font-weight:800;color:'+tg.c+';background:'+tg.bg+';border-radius:5px;padding:1px 7px">'+k+tg.sym+'</span>'
+          +'<span style="flex-shrink:0;font-size:10px;color:var(--t3);width:58px">'+tg.who+'</span>'
+          +'<span style="font-size:10.5px;color:var(--t2);line-height:1.45">'+tg.mean+'</span></div>';
+      });
+    });
+    h+='</div>';
+  }
+  var body='';
+  var myRoleLbl=(ME.role==='admin')?'팀장':(ME.role==='teacher')?'팀장':(ME.role==='staff')?'이사(행정)':(ME.role==='reviewer')?'실장':'';
+  DUTY_DATA.forEach(function(cat){
+    var ch='';
+    cat.items.forEach(function(it){
+      var iTot=0, iDone=0, rows='';
+      it.steps.forEach(function(st,si){
+        if(_dutyFilt==='실장'&&st.r!=='실장') return;
+        if(_dutyFilt==='팀장'&&st.r!=='팀장') return;
+        if(_dutyFilt==='이사(행정)'&&st.r!=='이사(행정)') return;
+        if(_dutyFilt==='내 역할'){
+          if(ME.role==='owner'){} else if(!_dutyRoleOk(st.t)) return;
+        }
+        var ck=_dutyFind(wk,it.id,si);
+        var dn=!!ck; iTot++; if(dn) iDone++;
+        var tg=DUTY_TAGS[st.t]||{sym:'',c:'var(--t2)',bg:'var(--s2)'};
+        var canT=isCur&&_dutyRoleOk(st.t) || (ME&&ME.role==='owner');
+        rows+='<div '+(canT?'onclick="dutyTgl(\''+it.id+'\','+si+')" style="cursor:pointer;':'style="')+'display:flex;gap:7px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--s2)">'
+          +'<span style="flex-shrink:0;width:16px;text-align:center;font-size:12px;margin-top:1px">'+(dn?'✅':'⬜')+'</span>'
+          +'<span style="flex-shrink:0;font-size:9px;font-weight:800;color:'+tg.c+';background:'+tg.bg+';border-radius:5px;padding:1px 6px;margin-top:2px">'+st.t+tg.sym+'</span>'
+          +'<span style="flex-shrink:0;font-size:9px;color:var(--t3);width:48px;margin-top:3px">'+st.r+'</span>'
+          +'<span style="flex:1;min-width:0;font-size:11px;line-height:1.5;'+(dn?'color:var(--t3)':'color:var(--te)')+'">'+dEsc(st.x)
+          +(dn?'<span style="display:block;font-size:9px;color:var(--g)">✓ '+dEsc(ck.by||'')+' · '+dEsc((ck.date||'').slice(5))+'</span>':'')+'</span>'
+          +'</div>';
+      });
+      if(!iTot) return;
+      tot+=iTot; done+=iDone;
+      var pc=iTot?Math.round(iDone/iTot*100):0;
+      ch+='<div style="background:var(--s1);border:1px solid '+(pc===100?'var(--g)':'var(--s3)')+';border-radius:10px;padding:8px 11px;margin-bottom:7px">'
+        +'<div style="display:flex;align-items:center;gap:7px;margin-bottom:2px">'
+        +'<span style="font-size:12.5px;font-weight:800;flex:1">'+dEsc(it.name)+'</span>'
+        +'<span style="font-size:10px;font-weight:800;color:'+(pc===100?'var(--g)':pc>0?'var(--am)':'var(--t3)')+'">'+iDone+'/'+iTot+'</span></div>'
+        +'<div style="height:4px;background:var(--s2);border-radius:3px;margin-bottom:5px"><div style="height:4px;width:'+pc+'%;background:'+(pc===100?'var(--g)':'var(--pu)')+';border-radius:3px"></div></div>'
+        +rows
+        +'<div style="font-size:9px;color:var(--t3);margin-top:4px">🛠 '+dEsc(it.tools)+'</div>'
+        +'</div>';
+    });
+    if(ch) body+='<div class="sl2" style="margin:12px 0 7px"><div class="d8" style="background:var(--pu)"></div>'+dEsc(cat.cat)+'</div>'+ch;
+  });
+  var pcAll=tot?Math.round(done/tot*100):0;
+  h+='<div style="display:flex;gap:6px;margin-bottom:4px;font-size:11px;font-weight:700">'
+    +'<span style="flex:1;text-align:center;background:var(--s2);color:var(--pu);border-radius:8px;padding:7px 0">이번 보기 '+done+'/'+tot+'단계</span>'
+    +'<span style="flex:1;text-align:center;background:'+(pcAll===100?'var(--gl)':'var(--s2)')+';color:'+(pcAll===100?'var(--g)':'var(--am)')+';border-radius:8px;padding:7px 0">진행 '+pcAll+'%</span></div>'
+    +(isCur?'':'<div style="font-size:10px;color:var(--am);font-weight:700;margin-bottom:4px;text-align:center">지난/다음 주 보기 — 체크는 이번 주에서만 (원장은 가능)</div>')
+    +body
+    +'<button class="btn ghost" style="margin-top:8px" onclick="document.getElementById(\'ov-duty\').remove()">닫기</button>'
+    +'</div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+}
+function dutyTgl(item,si){
+  if(!dutyCan()) return;
+  var wk=_dutyWk||_wkKey();
+  if(wk!==_wkKey() && !(ME&&ME.role==='owner')){ toast('지난 주는 바꿀 수 없어요','var(--rd)'); return; }
+  var st=null; DUTY_DATA.forEach(function(c){ c.items.forEach(function(it){ if(it.id===item&&it.steps[si]) st=it.steps[si]; }); });
+  if(!st) return;
+  if(!_dutyRoleOk(st.t)){ toast('이 단계는 '+((DUTY_TAGS[st.t]||{}).who||'담당자')+' 담당이에요','var(--rd)'); return; }
+  var cur=_dutyFind(wk,item,si);
+  if(cur){ _markGone(cur.id); DB.dutyck=_dutyCk().filter(function(e){ return e.id!==cur.id; }); }
+  else _dutyCk().push({id:'dk'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), wk:wk, item:item, si:si, by:ME.name, date:today(), ts:Date.now()});
+  saveAll(); _renderDuty();
 }
 // ═══ 📑 팀장일지 양식 (전달·실행·확인·면담·보고 / 원장단 기본 · 권한 관리로 확대) ═══
 var TJF_DEPTS=['유초등','중등','고등'];
@@ -11388,6 +11571,7 @@ function renderAdminHome() {
          if(canFeat('cal')) bs+='<button onclick="openWorkCal()" style="flex:1;font-size:12px;color:var(--acc);background:var(--s1);border:1.5px solid var(--acc);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📅 캘린더</button>';
          bs+='<button onclick="openSearch()" style="flex:1;font-size:12px;color:var(--te);background:var(--s1);border:1.5px solid var(--s3);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🔍 검색</button>';
          if(tjfCan()) bs+='<button onclick="openTjForm()" style="flex:1;font-size:12px;color:var(--rd);background:var(--s1);border:1.5px solid var(--rd);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📑 팀장일지 양식</button>';
+         if(dutyCan()) bs+='<button onclick="openDuty()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🧭 업무 분장표</button>';
          return bs?'<div style="display:flex;gap:8px;margin-bottom:10px">'+bs+'</div>':''; })()
      + (function(){
          if(_meetings===null && !window._mtBgLoad){ window._mtBgLoad=1;
@@ -11741,7 +11925,8 @@ function renderTeacherHome() {
      + '<button onclick="openMySettings()" style="font-size:11px;color:var(--acc);background:none;border:none;cursor:pointer;margin-left:6px">내 설정</button>'
      + '<button onclick="openNotifSettings()" style="font-size:11px;color:var(--acc);background:none;border:none;cursor:pointer;margin-left:6px">🔔</button>'
      + '<button onclick="logout()" style="font-size:11px;color:var(--t2);background:none;border:none;cursor:pointer;margin-left:6px">로그아웃</button>'
-     + '</div>';
+     + '</div>'
+     + (dutyCan()?'<div style="display:flex;gap:8px;margin-bottom:10px"><button onclick="openDuty()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🧭 업무 분장표 — 내 실행 체크</button></div>':'');
   // 종합 순위 카드
   var rankInfo = calcMyRank(ME.name);
   var _rkOpen = new Date().getDate() <= 20;  // 순위 공개: 매월 1~20일
@@ -14535,7 +14720,7 @@ _loadFirebase().then(function() {
     if(d&&d.cfg){
       DB.cfg=d.cfg;
       try{ if(DB.cfg.secureMode) localStorage.setItem('ac_secure','1'); }catch(_e){}if(!DB.cfg.admins)DB.cfg.admins=[];if(!DB.cfg.staff)DB.cfg.staff=[];DB.subj=d.subj||[];DB.stu=d.stu||[];DB.evalHistory=d.evalHistory||{};DB.typeBank=d.typeBank||[];DB.withdrawn=d.withdrawn||[];
-      DB.tlj=d.tlj||{}; DB.myTodos=d.myTodos||{}; DB.upg=d.upg||{}; DB.tchChanges=d.tchChanges||[]; DB.gone=d.gone||[]; DB.wkplan=d.wkplan||{}; DB.cal=d.cal||[]; DB.notices=d.notices||[]; DB.stickers=d.stickers||{}; DB.wkmiss=d.wkmiss||[]; DB.tjform=d.tjform||[];
+      DB.tlj=d.tlj||{}; DB.myTodos=d.myTodos||{}; DB.upg=d.upg||{}; DB.tchChanges=d.tchChanges||[]; DB.gone=d.gone||[]; DB.wkplan=d.wkplan||{}; DB.cal=d.cal||[]; DB.notices=d.notices||[]; DB.stickers=d.stickers||{}; DB.wkmiss=d.wkmiss||[]; DB.tjform=d.tjform||[]; DB.dutyck=d.dutyck||[];
       if(d.manuals) DB.manuals=d.manuals;
       setFbSt('● Firebase 연결됨 — 30초마다 동기화','var(--g)');
     } else {
@@ -14557,6 +14742,7 @@ _loadFirebase().then(function() {
       try{ DB.stickers=JSON.parse(localStorage.getItem('ac_stickers')||'{}'); }catch(_e){ DB.stickers={}; }
       try{ DB.wkmiss=JSON.parse(localStorage.getItem('ac_wkmiss')||'[]'); }catch(_e){ DB.wkmiss=[]; }
       try{ DB.tjform=JSON.parse(localStorage.getItem('ac_tjform')||'[]'); }catch(_e){ DB.tjform=[]; }
+      try{ DB.dutyck=JSON.parse(localStorage.getItem('ac_dutyck')||'[]'); }catch(_e){ DB.dutyck=[]; }
       // 오프라인: 기기 백업(IndexedDB)이 더 크면 그걸로 복구 후 저장 허용
       _idbGet('tb', function(idb){ if(idb && idb.items && idb.items.length > (DB.typeBank||[]).length){ DB.typeBank = idb.items; } _tbReady = true; if(curTab==='diagnosis'){ try{renderDiagnosis();}catch(_e){} } });
       setFbSt('● 오프라인 — 로컬 데이터 사용 중','var(--am)');
@@ -14618,7 +14804,7 @@ _loadFirebase().then(function() {
       if (_saveDirty || _saveFailed || Date.now() - _lastLocalSave < 15000) return;
       DB.cfg=d2.cfg||DB.cfg; if(!DB.cfg.admins)DB.cfg.admins=[];
       try{ if(DB.cfg.secureMode) localStorage.setItem('ac_secure','1'); }catch(_e){} if(!DB.cfg.staff)DB.cfg.staff=[]; DB.subj=d2.subj||DB.subj; DB.stu=d2.stu||DB.stu; DB.evalHistory=d2.evalHistory||DB.evalHistory; DB.withdrawn=d2.withdrawn||DB.withdrawn;
-      DB.tlj=d2.tlj||DB.tlj; DB.myTodos=d2.myTodos||DB.myTodos; DB.upg=d2.upg||DB.upg; DB.tchChanges=d2.tchChanges||DB.tchChanges; DB.gone=d2.gone||DB.gone; DB.wkplan=d2.wkplan||DB.wkplan; DB.cal=d2.cal||DB.cal; DB.notices=d2.notices||DB.notices; DB.stickers=d2.stickers||DB.stickers; DB.wkmiss=d2.wkmiss||DB.wkmiss; DB.tjform=d2.tjform||DB.tjform;
+      DB.tlj=d2.tlj||DB.tlj; DB.myTodos=d2.myTodos||DB.myTodos; DB.upg=d2.upg||DB.upg; DB.tchChanges=d2.tchChanges||DB.tchChanges; DB.gone=d2.gone||DB.gone; DB.wkplan=d2.wkplan||DB.wkplan; DB.cal=d2.cal||DB.cal; DB.notices=d2.notices||DB.notices; DB.stickers=d2.stickers||DB.stickers; DB.wkmiss=d2.wkmiss||DB.wkmiss; DB.tjform=d2.tjform||DB.tjform; DB.dutyck=d2.dutyck||DB.dutyck;
       if(d2.manuals) DB.manuals=d2.manuals;
       var _pnch=(d2 && d2.tbChunks) ? d2.tbChunks : 0;
       var _pver=(d2 && d2.tbVer) ? d2.tbVer : 0;
