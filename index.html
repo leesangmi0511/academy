@@ -2409,7 +2409,7 @@ function canFeat(k){
   if(ME.role==='owner') return true;
   return permAllowed('f_'+k, ME.role);
 }
-var PERM_DEFAULT = { f_tjform:{staff:1,admin:0,teacher:0}, f_duty:{staff:1,admin:1,teacher:0}, home:{staff:1,admin:1,teacher:1}, progress:{staff:1,admin:1,teacher:1}, consult:{staff:1,admin:1,teacher:1}, calendar:{staff:1,admin:1,teacher:1}, tuition:{staff:1,admin:0,teacher:0}, diagnosis:{staff:1,admin:1,teacher:1},
+var PERM_DEFAULT = { f_tjform:{staff:1,admin:0,teacher:0}, f_duty:{staff:0,admin:0,teacher:0}, home:{staff:1,admin:1,teacher:1}, progress:{staff:1,admin:1,teacher:1}, consult:{staff:1,admin:1,teacher:1}, calendar:{staff:1,admin:1,teacher:1}, tuition:{staff:1,admin:0,teacher:0}, diagnosis:{staff:1,admin:1,teacher:1},
   m_gyomu:{staff:0,admin:1,teacher:0}, m_haengjung:{staff:1,admin:0,teacher:0} };
 function permAllowed(tab, role){
   if(role==='owner') return true;   // 원장은 항상 허용
