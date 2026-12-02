@@ -6674,9 +6674,51 @@ function openAdminRank(){
   ds.sort(function(p2,q2){ return q2.total-p2.total; });
   var ex=document.getElementById('ov-adminrank'); if(ex) ex.remove();
   var ym=getYearMonth();
+  // 월별 종합 점수 스냅샷 (분기 인센티브 평균용)
+  try{
+    if(!DB.evalHistory) DB.evalHistory={};
+    if(!DB.evalHistory[ym]) DB.evalHistory[ym]={};
+    var _as={}, _ag={};
+    ds.forEach(function(d0){ _as[d0.a.name]=d0.total; if(d0.gated) _ag[d0.a.name]=1; });
+    if(JSON.stringify(DB.evalHistory[ym].aScores||{})!==JSON.stringify(_as) || JSON.stringify(DB.evalHistory[ym].aGated||{})!==JSON.stringify(_ag)){
+      DB.evalHistory[ym].aScores=_as; DB.evalHistory[ym].aGated=_ag; saveAll();
+    }
+  }catch(e){}
+  var _m=parseInt(ym.slice(5,7),10), _y=ym.slice(0,4);
+  var _q0=_m-((_m-1)%3);
+  var qMonths=[]; for(var _mi=_q0;_mi<=_m;_mi++) qMonths.push(_y+'-'+('0'+_mi).slice(-2));
+  var qLabel=_q0+'~'+(_q0+2)+'월';
+  var inc=ds.map(function(d0){
+    var pts=[], gate=false;
+    qMonths.forEach(function(m2){
+      if(m2===ym){ pts.push({m:parseInt(m2.slice(5,7),10), sc:d0.total}); if(d0.gated) gate=true; return; }
+      var hv=DB.evalHistory&&DB.evalHistory[m2];
+      if(hv&&hv.aScores&&hv.aScores[d0.a.name]!==undefined){ pts.push({m:parseInt(m2.slice(5,7),10), sc:hv.aScores[d0.a.name]}); if(hv.aGated&&hv.aGated[d0.a.name]) gate=true; }
+    });
+    var avg=pts.length?Math.round(pts.reduce(function(a2,b2){ return a2+b2.sc; },0)/pts.length):null;
+    return {name:d0.a.name, pts:pts, avg:avg, gate:gate, ok:(avg!==null&&avg>=80&&!gate)};
+  });
+  var topN=null, topAvg=-1;
+  inc.forEach(function(x){ if(x.ok&&x.avg>topAvg){ topAvg=x.avg; topN=x.name; } });
   var h='<div class="ov open" id="ov-adminrank" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
     +'<div class="mt2">🏆 관리자 순위 — '+ym.replace('-','년 ')+'월</div>'
     +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">원장님만 보는 화면이에요. <b>종합 = (평가+보정) 60% + 분장표 40%</b> · 강사 점수가 70점 미만이면 종합이 강사 점수를 넘지 못해요 · 같은 점수는 공동 순위입니다.</div>';
+  h+='<div style="background:var(--s1);border:1px solid var(--g);border-radius:12px;padding:10px 13px;margin-bottom:12px">'
+    +'<div style="font-size:12px;font-weight:800;color:var(--g);margin-bottom:2px">💰 분기 인센티브 — '+qLabel+'</div>'
+    +'<div style="font-size:9px;color:var(--t3);margin-bottom:5px;line-height:1.5">분기 3개월 평균 기준 · 80점↑ 20만원 · 90점↑ 40만원 · 분기 1위 +10만원 · 강사 상한(게이트) 걸린 달이 있으면 그 분기 제외 · 지급 확정은 분기 말</div>'
+    +inc.map(function(x){
+      var det=x.pts.map(function(p2){ return p2.m+'월 '+p2.sc; }).join(' · ')||'기록 없음';
+      var badge = x.avg===null?'<b style="color:var(--t3);flex-shrink:0">기록 없음</b>'
+        : x.gate?'<b style="color:var(--rd);flex-shrink:0">게이트 달 포함 — 분기 제외</b>'
+        : x.avg>=90?'<b style="color:var(--g);flex-shrink:0">✓ 40만원'+(x.name===topN?' +10만(1위)':'')+'</b>'
+        : x.avg>=80?'<b style="color:var(--g);flex-shrink:0">✓ 20만원'+(x.name===topN?' +10만(1위)':'')+'</b>'
+        : '<b style="color:var(--t3);flex-shrink:0">대상 아님 (80점 미만)</b>';
+      return '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--s2);font-size:11px">'
+        +'<b style="flex-shrink:0">'+dEsc(x.name)+'</b>'
+        +'<span style="flex:1;color:var(--t3)">'+det+(x.avg!==null?' → 평균 <b style="color:var(--te)">'+x.avg+'</b>':'')+'</span>'
+        +badge+'</div>';
+    }).join('')
+    +'</div>';
   ds.forEach(function(d){
     var rank=1+ds.filter(function(o){ return o.total>d.total; }).length;
     var medal=rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':rank+'위';
