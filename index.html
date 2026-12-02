@@ -5966,6 +5966,14 @@ function admTitle(name){
   return (a&&a.title)||'';
 }
 function admLabel(name){ var t=admTitle(name); return t?(name+' '+t):name; }
+function admTeamTgl(idx, nm){
+  var a=DB.cfg.admins[idx]; if(!a) return;
+  if(!Array.isArray(a.team)) a.team=[];
+  var j=a.team.indexOf(nm);
+  if(j>=0) a.team.splice(j,1); else a.team.push(nm);
+  try{ logChange('관리자 수정', a.name+' 팀 강사 '+(j>=0?'제외':'추가')+' — '+nm); }catch(e){}
+  saveAll(); renderAdminListBody();
+}
 function setAdminTitle(idx, t){
   var a=DB.cfg.admins[idx]; if(!a) return;
   a.title=t;
@@ -5992,6 +6000,12 @@ function renderAdminListBody() {
          + '<div style="display:flex;gap:8px">'
            + '<input class="fi" style="flex:1;margin-bottom:0;font-size:12px" type="password" id="admin-pw-'+i+'" placeholder="새 비밀번호 입력" value="">'
            + '<button onclick="changeAdminPw('+i+')" style="font-size:11px;color:var(--acc);background:var(--acc-l);border:1px solid var(--acc);border-radius:var(--rs);padding:6px 10px;cursor:pointer;white-space:nowrap">변경</button>'
+         + '</div>'
+         + '<div style="margin-top:8px"><div style="font-size:10.5px;font-weight:700;color:var(--pu);margin-bottom:4px">🚪 팀 강사 — 팀 퇴원율 계산 대상 (눌러서 지정 · '+((a.team||[]).length)+'명)</div>'
+           + (((DB.cfg&&DB.cfg.teachers)||[]).filter(function(t){ return t&&t.name; }).map(function(t){
+               var on=(a.team||[]).indexOf(t.name)>=0;
+               return '<span onclick="admTeamTgl('+i+',\''+dEsc(t.name)+'\')" style="display:inline-block;font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:11px;margin:0 4px 4px 0;cursor:pointer;border:1px solid '+(on?'var(--pu)':'var(--s3)')+';background:'+(on?'var(--pu)':'var(--s1)')+';color:'+(on?'#fff':'var(--t2)')+'">'+dEsc(t.name)+'</span>';
+             }).join('')||'<span style="font-size:10.5px;color:var(--t3)">등록된 강사가 없어요</span>')
          + '</div>'
          + '</div>';
     });
@@ -6470,6 +6484,8 @@ function openAdminEval() {
     if(a.adminEvalTotal!==undefined){
       var baseT=Math.max(0,Math.min(100,a.adminEvalTotal+adjSum));
       var totT=dst?Math.round(baseT*0.6+dst.score*0.4):baseT;
+      var ret2=(typeof calcAdminRetention==='function')?calcAdminRetention(a.name):null;
+      if(ret2){ totT=Math.round(totT*0.7+ret2.score*0.3); score += ' · 퇴원방어 '+ret2.score+'점'; }
       var tsc2=(typeof _teacherScoreOf==='function')?_teacherScoreOf(a.name):null;
       if(tsc2!==null&&tsc2<ADMIN_TGATE&&totT>tsc2) score += ' → 종합 '+tsc2+'점 (⚠ 강사 '+tsc2+'점 상한)';
       else if(dst) score += ' → 종합 '+totT+'점 (60:40)';
@@ -6641,6 +6657,21 @@ function aevalUseRecAll(){
 }
 // ═══ 🏆 관리자 순위·점수 상세 (원장 전용) ═══
 var ADMIN_TGATE=70; // 강사 점수 기준선 — 미달이면 관리자 종합이 강사 점수를 넘지 못함
+function calcAdminRetention(name){
+  var a=((DB.cfg&&DB.cfg.admins)||[]).find(function(x){ return x&&x.name===name; });
+  var members={}; members[name]=1;
+  ((a&&a.team)||[]).forEach(function(n2){ if(n2) members[n2]=1; });
+  var cur=(DB.stu||[]).filter(function(st){ return st&&members[st.teacher]; }).length;
+  // 최근 3개월 퇴원 (이번 달 포함)
+  var ms={}; var d0=new Date();
+  for(var k=0;k<3;k++){ var d2=new Date(d0.getFullYear(), d0.getMonth()-k, 1); ms[d2.getFullYear()+'-'+('0'+(d2.getMonth()+1)).slice(-2)]=1; }
+  var wd=(DB.withdrawn||[]).filter(function(w){ return w&&members[w.teacher]&&ms[String(w.date||'').slice(0,7)]; }).length;
+  var denom=cur+wd;
+  if(!denom) return null;
+  var rate=Math.round(wd/denom*1000)/10;
+  var score=Math.max(0, Math.round(100-rate*5));
+  return {score:score, rate:rate, cur:cur, wd:wd, n:Object.keys(members).length};
+}
 function _teacherScoreOf(name){
   var isT=((DB.cfg&&DB.cfg.teachers)||[]).some(function(t){ return t&&t.name===name; });
   if(!isT) return null;
@@ -6657,11 +6688,31 @@ function _adminScoreDetail(name){
   var adj=(mst?mst.adj:0)+(tst?tst.adj:0)+(ust?ust.adj:0);
   var hasEv=(a.adminEvalTotal!==undefined);
   var base=Math.max(0,Math.min(100,(hasEv?a.adminEvalTotal:0)+adj));
-  var total=dst?Math.round(base*0.6+dst.score*0.4):base;
+  var core=dst?Math.round(base*0.6+dst.score*0.4):base;
+  var ret=calcAdminRetention(name);
+  var total=(ret!==null)?Math.round(core*0.7+ret.score*0.3):core;
   var tsc=_teacherScoreOf(name);
   var raw=total, gated=false;
   if(tsc!==null&&tsc<ADMIN_TGATE&&total>tsc){ total=tsc; gated=true; }
-  return {a:a, mst:mst, tst:tst, ust:ust, dst:dst, adj:adj, hasEv:hasEv, ev:hasEv?a.adminEvalTotal:0, evDate:a.adminEvalDate||'', base:base, raw:raw, tsc:tsc, gated:gated, total:total};
+  return {a:a, mst:mst, tst:tst, ust:ust, dst:dst, adj:adj, hasEv:hasEv, ev:hasEv?a.adminEvalTotal:0, evDate:a.adminEvalDate||'', base:base, core:core, ret:ret, raw:raw, tsc:tsc, gated:gated, total:total};
+}
+function openCampusRule(){
+  if(!(ME&&ME.role==='owner')){ toast('원장 전용 문서예요','var(--rd)'); return; }
+  var ex=document.getElementById('ov-camprule'); if(ex) ex.remove();
+  function sec(n2,t,b2){ return '<div style="margin-bottom:9px"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:var(--rd);margin-bottom:3px"><span style="background:var(--rd);color:#fff;border-radius:6px;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-size:10px">'+n2+'</span>'+t+'</div><div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:8px 11px;font-size:11.5px;line-height:1.7">'+b2+'</div></div>'; }
+  var h='<div class="ov open" id="ov-camprule" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">📜 캠퍼스장 처우 규정(안)</div>'
+    +'<div style="font-size:10.5px;color:var(--t2);margin-bottom:10px">[대외비] 원장 전용 — 캠퍼스 운영 총책임자의 지위·보상·권한·책임. 금액 빈칸(___)은 결재 시 확정.</div>'
+    +sec(1,'지위와 호칭','담당 캠퍼스(청라·검단)의 <b>운영 총책임자</b>, 원장 직속. 대외 호칭 <b>「○○캠퍼스 원장」</b> — 명함·학부모 안내문·상담 자료에 표기.')
+    +sec(2,'자격과 선임 — 기록으로 선임한다','관리자 종합 분기 평균 <b>85점↑</b> + 강사 게이트(70점) 통과 + 수습(실장) 과정 검증 후 원장이 선임.<br><b>근속·나이·입사 경로(내부/외부)는 자격 요건이 아니다.</b> 앱에 기록된 점수와 운영 능력만으로 선임한다.<br><span style="color:var(--pu)">"장(長)은 임명되는 자리가 아니라 증명되는 자리다. 기록이 사람을 고른다."</span>')
+    +sec(3,'보상 — 캠퍼스 실적 연동','① 직책수당 월 ___만원 (팀장의 2배 수준, 매월 고정)<br>② 캠퍼스 성과급: 재원생 순증 1명당 월 2~3만원 또는 매출 증가분의 3~5% (반기 정산)<br>③ 연초 합의 목표 달성 보너스 ___만원 (연 1회)<br><span style="font-size:10px;color:var(--t3)">＊ 팀장 분기 인센티브(80점↑20만·90점↑40만·1위+10만)와 별도 — 캠퍼스장은 캠퍼스 손익으로 보상받는다</span>')
+    +sec(4,'권한 — 전결로 보장','운영비 월 ___만원 한도 전결(초과만 원장 결재) · 반 편성·시간표·강사 배치 <b>최종 결정권</b> · 채용 면접 실질 권한(최종 승인 원장) · 팀장일지·실장일지 결재권 · 캠퍼스 행사 기획권')
+    +sec(5,'시간과 업무 경감','수업 1~2타임으로 경감 또는 면제 (수업 유지 시에만 강사 게이트 적용) · 월 1회 원장 경영 면담 · 분장표 지원+·입력+ 단계는 행정팀 우선 지원')
+    +sec(6,'장기 혜택 — 함께 성장','차기 캠퍼스 개설 시 <b>지분 투자 참여 자격(10~20%)</b>과 우선 협상권 — 캠퍼스장 경력 ___년↑ · 담당 캠퍼스 목표 달성이 조건')
+    +sec(7,'책임과 재심','연 1회 재원·손익 목표를 원장과 문서로 합의 · 관리자 종합 분기 평균 75점 미만 2분기 연속 시 처우 재심 · 자산·정보 유출 등 중대 위반 시 즉시 해촉')
+    +sec(8,'시행','원장 결재일부터 시행 · 금액·비율 조정은 원장 결재로 한다')
+    +'<button class="btn ghost" onclick="document.getElementById(\'ov-camprule\').remove()">닫기</button></div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
 }
 function openAdminRank(){
   if(!(ME&&ME.role==='owner')){ toast('원장 전용 페이지예요','var(--rd)'); return; }
@@ -6702,7 +6753,7 @@ function openAdminRank(){
   inc.forEach(function(x){ if(x.ok&&x.avg>topAvg){ topAvg=x.avg; topN=x.name; } });
   var h='<div class="ov open" id="ov-adminrank" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
     +'<div class="mt2">🏆 관리자 순위 — '+ym.replace('-','년 ')+'월</div>'
-    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">원장님만 보는 화면이에요. <b>종합 = (평가+보정) 60% + 분장표 40%</b> · 강사 점수가 70점 미만이면 종합이 강사 점수를 넘지 못해요 · 같은 점수는 공동 순위입니다.</div>';
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">원장님만 보는 화면이에요. <b>종합 = [(평가+보정) 60% + 분장표 40%] ×0.7 + 팀 퇴원 방어 ×0.3</b> · 강사 점수 70점 미만이면 종합이 강사 점수를 넘지 못해요 · 같은 점수는 공동 순위입니다.</div>';
   h+='<div style="background:var(--s1);border:1px solid var(--g);border-radius:12px;padding:10px 13px;margin-bottom:12px">'
     +'<div style="font-size:12px;font-weight:800;color:var(--g);margin-bottom:2px">💰 분기 인센티브 — '+qLabel+'</div>'
     +'<div style="font-size:9px;color:var(--t3);margin-bottom:5px;line-height:1.5">분기 3개월 평균 기준 · 80점↑ 20만원 · 90점↑ 40만원 · 분기 1위 +10만원 · 강사 상한(게이트) 걸린 달이 있으면 그 분기 제외 · 지급 확정은 분기 말</div>'
@@ -6736,16 +6787,19 @@ function openAdminRank(){
       +'<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--s3);margin-top:3px;padding-top:3px"><span>= 평가·일지 점수 <span style="color:var(--t3)">(평가 '+(d.hasEv?d.ev:0)+(d.adj>=0?' +':' ')+d.adj+' 보정)</span></span><b style="flex-shrink:0">'+d.base+'점</b></div>'
       +progBar(d.base,{h:5,m:'margin:2px 0'})
       +(d.dst?('<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px"><span>🧭 분장표 — '+d.dst.weeks+'주 · 체크 '+d.dst.ck+'건 중 확인 인정 '+d.dst.ok+'건 <span style="color:var(--t3)">(기대 몫 주 '+d.dst.quota+'단계)</span></span><b style="flex-shrink:0">'+d.dst.score+'점</b></div>'+progBar(d.dst.score,{h:5,m:'margin:2px 0'}))
-        :'<div style="margin-top:4px;color:var(--t3)">🧭 분장표 — 이번 달 체크 기록 없음 (종합은 평가·일지 점수 그대로)</div>')
+        :'<div style="margin-top:4px;color:var(--t3)">🧭 분장표 — 이번 달 체크 기록 없음 (60:40 대신 평가·일지 점수 사용)</div>')
+      +(d.ret?('<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px"><span>🚪 팀 퇴원 방어 — 팀 '+d.ret.n+'명 · 재원 '+d.ret.cur+'명 · 3개월 퇴원 '+d.ret.wd+'명 (퇴원율 '+d.ret.rate+'%)</span><b style="flex-shrink:0;color:'+(d.ret.score>=80?'var(--g)':d.ret.score>=50?'var(--am)':'var(--rd)')+'">'+d.ret.score+'점</b></div>'+progBar(d.ret.score,{h:5,m:'margin:2px 0'}))
+        :'<div style="margin-top:4px;color:var(--t3)">🚪 팀 퇴원 방어 — 팀 학생 없음 ([관리자 명단]에서 팀 강사를 지정하면 반영돼요)</div>')
       +(d.tsc!==null?('<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px"><span>👩\u200D🏫 강사로서 — 강사 종합 점수 '+(d.tsc<ADMIN_TGATE?'<b style="color:var(--rd)">⚠ 기준 '+ADMIN_TGATE+'점 미달</b>':'<span style="color:var(--g)">기준 통과 ✓</span>')+'</span><b style="flex-shrink:0;color:'+(d.tsc<ADMIN_TGATE?'var(--rd)':'var(--g)')+'">'+d.tsc+'점</b></div>'+progBar(d.tsc,{h:5,m:'margin:2px 0'}))
         :'<div style="margin-top:4px;color:var(--t3)">👩\u200D🏫 강사 점수 없음 (관리 전담 — 상한 제외)</div>')
       +'<div style="margin-top:5px;background:'+(d.gated?'var(--s2)':'var(--s2)')+';border-radius:8px;padding:5px 9px;font-size:10.5px;color:var(--t2)'+(d.gated?';border:1px solid var(--rd)':'')+'">'
-      +(d.dst?('종합 = '+d.base+'×0.6 + '+d.dst.score+'×0.4 = '+d.raw+'점'):('종합 = 평가·일지 점수 '+d.raw+'점'))
+      +'종합 = '+(d.dst?('('+d.base+'×0.6 + '+d.dst.score+'×0.4 = '+d.core+')'):('평가·일지 '+d.core))
+      +(d.ret?(' ×0.7 + 퇴원 방어 '+d.ret.score+'×0.3 = '+d.raw+'점'):(' = '+d.raw+'점'))
       +(d.gated?(' → <b style="color:var(--rd)">강사 '+d.tsc+'점 상한 적용 = '+d.total+'점</b>'):(' <b style="color:var(--pu)">→ '+d.total+'점</b>'))
       +'</div>'
       +'</div></div>';
   });
-  h+='<div style="font-size:10px;color:var(--t3);line-height:1.6;margin:2px 0 8px">＊ 보정 규칙 — 일지: 작성 12일↑+5 · 8일↑+3 · 4일↑+1 · 0일 -5, 할 일 처리 5건↑+5 · 2건↑+3 · 1건+1 / 회의: 기한 내 90%↑+10 ~ 30%↓-10, 기한 없는 회의 1건당 -5 / 업그레이드: 제안 +1, 확정 1건 +3 · 2건↑ +5 / 분장표: 확인◎ 인정 체크 ÷ 기대 몫 (주별 평균) / 강사 상한: 강사 종합 점수 70점 미만이면 관리자 종합 ≤ 강사 점수</div>'
+  h+='<div style="font-size:10px;color:var(--t3);line-height:1.6;margin:2px 0 8px">＊ 보정 규칙 — 일지: 작성 12일↑+5 · 8일↑+3 · 4일↑+1 · 0일 -5, 할 일 처리 5건↑+5 · 2건↑+3 · 1건+1 / 회의: 기한 내 90%↑+10 ~ 30%↓-10, 기한 없는 회의 1건당 -5 / 업그레이드: 제안 +1, 확정 1건 +3 · 2건↑ +5 / 분장표: 확인◎ 인정 체크 ÷ 기대 몫 (주별 평균) / 퇴원 방어: 100 − 최근 3개월 팀 퇴원율×5 — 팀 = 본인+[관리자 명단]에서 지정한 팀 강사 / 강사 상한: 강사 종합 점수 70점 미만이면 관리자 종합 ≤ 강사 점수</div>'
     +'<button class="btn" style="background:var(--pu)" onclick="document.getElementById(\'ov-adminrank\').remove();openAdminEval()">👔 관리자 평가 하러 가기</button>'
     +'<button class="btn ghost" onclick="document.getElementById(\'ov-adminrank\').remove()">닫기</button></div></div>';
   document.body.insertAdjacentHTML('beforeend', h);
@@ -12183,7 +12237,7 @@ function renderAdminHome() {
          if(canFeat('teval')) bs+='<button onclick="openTeacherEvalMenu()" style="flex:1;font-size:12px;color:var(--acc);background:var(--s1);border:1.5px solid var(--acc);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📋 강사 평가</button>';
          if(canFeat('rank')) bs+='<button onclick="openEvalPeriod()" style="flex:1;font-size:12px;color:var(--g);background:var(--s1);border:1.5px solid var(--g);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📊 기간 조회</button><button onclick="openRankSummary()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🏆 순위 합산</button><button onclick="openTReport()" style="flex:1;font-size:12px;color:var(--te);background:var(--s1);border:1.5px solid var(--s3);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📄 강사 성적표</button>';
          return bs?'<div style="display:flex;gap:8px;margin-bottom:10px">'+bs+'</div>':''; })()
-     + (ME&&ME.role==='owner'?'<div style="display:flex;gap:8px;margin-bottom:10px"><button onclick="openAdminRank()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🏆 관리자 순위·점수 상세 (원장 전용)</button></div>':'')
+     + (ME&&ME.role==='owner'?'<div style="display:flex;gap:8px;margin-bottom:10px"><button onclick="openAdminRank()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🏆 관리자 순위·점수 상세</button><button onclick="openCampusRule()" style="flex:1;font-size:12px;color:var(--rd);background:var(--s1);border:1.5px solid var(--rd);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📜 캠퍼스장 처우 규정</button></div>':'')
      + (canFeat('rank')?'<div style="display:flex;gap:8px;margin-bottom:10px"><button onclick="openMetricRank()" style="flex:1;font-size:12px;color:var(--acc);background:var(--s1);border:1.5px solid var(--acc);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🔍 항목별 순위 (상담·퇴원율 등)</button></div>':'')
      + (function(){ var bs='';
          if(canFeat('sync')) bs+='<button onclick="openSyncModal()" style="flex:1;font-size:12px;color:var(--am);background:var(--s1);border:1.5px solid var(--am);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🔄 학원→과제 동기화</button>';
