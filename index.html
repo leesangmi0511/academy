@@ -6639,7 +6639,8 @@ function _renderTlj(){
           var od=c.due&&c.due<today();
           hh+='<div style="padding:8px 0;border-bottom:1px solid var(--s2)">'
             +'<div style="font-size:12px;line-height:1.5"><span style="font-size:9.5px;background:var(--s2);color:'+(c.st==='ing'?'var(--am)':'var(--rd)')+';border-radius:5px;padding:1px 6px;font-weight:700">'+(c.st==='ing'?'진행 중':'미완료')+'</span> '+dEsc(c.text)
-            +'<span style="display:block;font-size:10px;color:var(--t3);margin-top:1px">'+dEsc(c.date)+' 일지에서 이월 · '+(c.due?('<b style="color:'+(od?'var(--rd)':'var(--acc)')+'">⏰ 기한 '+dEsc(c.due)+(od?' — 지났어요!':'')+'</b>'):'<b style="color:var(--am)">⚠ 기한 미설정 — 날짜를 정해두세요</b>')+'</span></div>'
+            +'<span style="display:block;font-size:10px;color:var(--t3);margin-top:1px">'+dEsc(c.date)+' 일지에서 이월 · '+(c.due?('<b style="color:'+(od?'var(--rd)':'var(--acc)')+'">⏰ 기한 '+dEsc(c.due)+(od?' — 지났어요!':'')+'</b>'):'<b style="color:var(--am)">⚠ 기한 미설정 — 날짜를 정해두세요</b>')+'</span>'
+            +(c.st==='ing'?progBar(c.prog||0,{h:6}):'')+'</div>'
             +'<div style="display:flex;gap:6px;margin-top:5px;align-items:center">'
             +'<input type="date" class="fi" value="'+dEsc(c.due||'')+'" onchange="tljCarryDue(\''+c.eid+'\','+c.idx+',this.value)" title="처리 기한 설정" style="flex:0 0 37%;margin:0;padding:6px 6px;font-size:10.5px;border-color:'+(c.due?'var(--s3)':'var(--am)')+'">'
             +'<button onclick="tljCarryDone(\''+c.eid+'\','+c.idx+')" style="flex:1;font-size:11px;padding:6px 0;border-radius:8px;border:none;background:var(--g);color:#fff;font-weight:700;cursor:pointer">✓ 완료</button>'
@@ -6745,6 +6746,7 @@ function _renderTlj(){
           return '<div style="margin-top:3px">'+tag+(r.wk?' <span style="font-size:9px;background:var(--s2);color:var(--g);border-radius:5px;padding:1px 5px;font-weight:700">🗓 주간계획</span>':'')+' <b>'+dEsc(r.text)+'</b>'+(r.hours?' <span style="color:var(--acc);font-weight:700;font-size:11px">· '+dEsc(r.hours)+'</span>':'')
             +(st!=='done'&&r.due?' <span style="font-size:9.5px;color:'+(r.due<today()?'var(--rd)':'var(--acc)')+';font-weight:700">⏰ '+dEsc(r.due)+(r.due<today()?' 지남':'')+'</span>':'')
             +(st!=='done'&&!isOw&&target===ME.name?' <button onclick="tljCarryDone(\''+e.id+'\','+ri+')" style="font-size:9.5px;background:var(--g);color:#fff;border:none;border-radius:6px;padding:2px 8px;cursor:pointer;font-weight:700">✓ 완료</button>':'')
+            +(st==='ing'?progBar(r.prog||0,{h:6}):'')
             +(r.detail?_tljLongHTML(r.detail,'font-size:11.5px;color:var(--t2);line-height:1.6;background:var(--s2);border-radius:8px;padding:6px 9px;margin:3px 0 2px'):'')+'</div>';
         }).join('')+'</div>')
         :(e.done?_tljLongBlock('✅ 한 일', e.done, 'var(--te)'):''))
@@ -6777,7 +6779,7 @@ function _tljLoadDate(date){
   if(!ME||ME.role==='owner') return;
   var e=_tljFindEntry(date);
   if(e){
-    window._tljDone=(e.doneItems||[]).map(function(r){ return {text:r.text||'', detail:r.detail||'', hours:r.hours||'', st:r.st||'done', due:r.due||'', wk:r.wk, basic:r.basic, bsrc:r.bsrc, wid:r.wid}; });
+    window._tljDone=(e.doneItems||[]).map(function(r){ return {text:r.text||'', detail:r.detail||'', hours:r.hours||'', st:r.st||'done', due:r.due||'', prog:r.prog||'', wk:r.wk, basic:r.basic, bsrc:r.bsrc, wid:r.wid}; });
     if(!window._tljDone.length) window._tljDone=[{text:'',detail:'',hours:'',st:'done'}];
     window._tljFiles=(e.files||[]).slice();
     var p=document.getElementById('tlj-plan'); if(p) p.value=e.plan||'';
@@ -6811,6 +6813,22 @@ function _tljAutoTitle(d){
   if(cut.length>22) cut=cut.slice(0,22)+'…';
   return cut;
 }
+// ── 📊 진행률 막대그래프 (공용) ──
+function progBar(p,opt){
+  p=parseInt(p,10); if(isNaN(p)) p=0; p=Math.max(0,Math.min(100,p));
+  opt=opt||{};
+  var col=p>=100?'var(--g)':p>=60?'var(--acc)':p>=30?'var(--am)':'var(--rd)';
+  return '<div style="display:flex;align-items:center;gap:6px;'+(opt.m||'margin:4px 0 2px')+'">'
+    +'<div style="flex:1;height:'+(opt.h||7)+'px;background:var(--s2);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+p+'%;background:'+col+';border-radius:4px"></div></div>'
+    +'<span style="flex-shrink:0;font-size:9.5px;font-weight:800;color:'+col+'">'+p+'%</span></div>';
+}
+function stageBar(steps){
+  var n=steps.filter(function(x){ return x.on; }).length;
+  var col=n===steps.length?'var(--g)':n>0?'var(--am)':'var(--t3)';
+  return '<div style="display:flex;gap:3px;margin:5px 0 1px;align-items:flex-start">'
+    +steps.map(function(x){ return '<div style="flex:1"><div style="height:7px;border-radius:4px;background:'+(x.on?'var(--g)':'var(--s2)')+'"></div><div style="font-size:8.5px;color:'+(x.on?'var(--g)':'var(--t3)')+';text-align:center;margin-top:2px;font-weight:700;white-space:nowrap">'+x.lb+'</div></div>'; }).join('')
+    +'<span style="flex-shrink:0;font-size:9.5px;font-weight:800;color:'+col+';margin-top:0px">'+n+'/'+steps.length+'</span></div>';
+}
 function _tljRenderDone(){
   var el=document.getElementById('tlj-done-rows'); if(!el) return;
   if(!Array.isArray(window._tljDone) || !window._tljDone.length) window._tljDone=[{text:'',hours:'',st:'done'}];
@@ -6831,17 +6849,28 @@ function _tljRenderDone(){
       +'<select class="fs tlj-dh" data-i="'+i+'" style="flex:0 0 32%;margin:0;padding:6px 5px;font-size:11.5px"><option value="">⏱ 시간</option>'+hopts+'</select>'
       +chips+'</div>'
       +(st!=='done'?'<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="font-size:10.5px;color:'+(r.due?'var(--acc)':'var(--am)')+';font-weight:700;flex-shrink:0">⏰ 처리 기한</span><input type="date" class="fi tlj-ddl" data-i="'+i+'" value="'+dEsc(r.due||'')+'" style="flex:1;margin:0;padding:6px 8px;font-size:11.5px">'+(r.due?'':'<span style="font-size:9.5px;color:var(--am);font-weight:700;flex-shrink:0">미설정</span>')+'</div>':'')
+      +(st==='ing'?'<div style="margin-top:6px"><div style="display:flex;align-items:center;gap:7px"><span style="font-size:10.5px;color:var(--am);font-weight:700;flex-shrink:0">📊 진행률</span>'
+        +'<input type="range" class="tlj-dp" data-i="'+i+'" min="0" max="90" step="10" value="'+(parseInt(r.prog,10)||0)+'" oninput="tljProgIn(this)" style="flex:1;accent-color:var(--am)">'
+        +'<b class="tlj-dpv" data-i="'+i+'" style="font-size:11px;color:var(--am);width:32px;text-align:right">'+(parseInt(r.prog,10)||0)+'%</b></div>'
+        +'<div class="tlj-dpb" data-i="'+i+'">'+progBar(r.prog||0,{h:6})+'</div></div>':'')
       +'</div>';
   }).join('');
   window._tljDone.forEach(function(r,i){ var s=el.querySelector('.tlj-dh[data-i="'+i+'"]'); if(s) s.value=r.hours||''; });
 }
 function tljDoneSt(i,st){ _tljSyncDone(); if(window._tljDone[i]) window._tljDone[i].st=st; _tljRenderDone(); }
+function tljProgIn(el){
+  var i=parseInt(el.getAttribute('data-i'));
+  if(window._tljDone&&window._tljDone[i]) window._tljDone[i].prog=el.value;
+  var v=document.querySelector('.tlj-dpv[data-i="'+i+'"]'); if(v) v.textContent=el.value+'%';
+  var b=document.querySelector('.tlj-dpb[data-i="'+i+'"]'); if(b) b.innerHTML=progBar(el.value,{h:6});
+}
 function _tljSyncDone(){
   if(!Array.isArray(window._tljDone)) return;
   document.querySelectorAll('.tlj-dt').forEach(function(inp){ var r=window._tljDone[parseInt(inp.getAttribute('data-i'))]; if(r) r.text=inp.value; });
   document.querySelectorAll('.tlj-dd').forEach(function(ta){ var r=window._tljDone[parseInt(ta.getAttribute('data-i'))]; if(r) r.detail=ta.value; });
   document.querySelectorAll('.tlj-dh').forEach(function(s){ var r=window._tljDone[parseInt(s.getAttribute('data-i'))]; if(r) r.hours=s.value; });
   document.querySelectorAll('.tlj-ddl').forEach(function(inp){ var r=window._tljDone[parseInt(inp.getAttribute('data-i'))]; if(r) r.due=inp.value; });
+  document.querySelectorAll('.tlj-dp').forEach(function(inp){ var r=window._tljDone[parseInt(inp.getAttribute('data-i'))]; if(r) r.prog=inp.value; });
 }
 function tljDoneAdd(){ _tljSyncDone(); window._tljDone.push({text:'',hours:'',st:'done'}); _tljRenderDone(); var inps=document.querySelectorAll('.tlj-dt'); if(inps.length) inps[inps.length-1].focus(); }
 // 기본 업무·주간계획 체크 → 즉시 '오늘 한 일' 행으로 추가해 내용·시간을 바로 수정
@@ -6938,7 +6967,7 @@ function tljSave(){
   var doneItems=(window._tljDone||[]).map(function(r){
     var t=(r.text||'').trim(), d=(r.detail||'').trim();
     if(!t && d) t=_tljAutoTitle(d); // 내용만 쓰면 제목 자동 생성
-    var o={text:t, detail:d, hours:r.hours||'', st:r.st||'done', due:r.due||''};
+    var o={text:t, detail:d, hours:r.hours||'', st:r.st||'done', due:r.due||'', prog:r.prog||''};
     if(r.basic){ o.basic=1; if(r.bsrc) o.bsrc=r.bsrc; }
     if(r.wk){ o.wk=1; if(r.wid) o.wid=r.wid; }
     return o;
@@ -7139,7 +7168,7 @@ function tljTrack(name){
       if(!t){ t=map[k]={text:r.text, first:e.date, hist:[]}; order.push(t); }
       t.last=e.date;
       t.st=(r.st==='ing'||r.st==='todo')?r.st:'done';
-      t.lastEid=e.id; t.lastIdx=ri; t.due=r.due||'';
+      t.lastEid=e.id; t.lastIdx=ri; t.due=r.due||''; t.prog=r.prog||'';
       t.doneDate=(t.st==='done')?(r.doneDate||e.date):'';
       var hl=t.hist[t.hist.length-1];
       if(!hl || hl.st!==t.st || hl.date!==e.date) t.hist.push({date:e.date, st:t.st});
@@ -7177,6 +7206,7 @@ function tljTrackHTML(name, mine){
         +(t.due?'<span style="font-size:9.5px;background:var(--s2);color:'+(t.due<today()?'var(--rd)':'var(--acc)')+';border-radius:5px;padding:1px 6px;font-weight:700">⏰ '+dEsc((t.due||'').slice(5))+(t.due<today()?' 지남':'')+'</span> '
           :'<span style="font-size:9.5px;background:var(--s2);color:var(--am);border-radius:5px;padding:1px 6px;font-weight:700">기한 미설정</span> ')
         +dEsc(t.text)+'</div>'
+        +(t.st==='ing'?progBar(t.prog||0,{h:6}):'')
         +'<div style="font-size:9.5px;color:var(--t3);margin-top:2px">'+dEsc(chain)+' → 지금</div>'
         +(mine?'<div style="display:flex;gap:6px;margin-top:5px;align-items:center">'
           +'<input type="date" class="fi" value="'+dEsc(t.due||'')+'" onchange="tljCarryDue(\''+t.lastEid+'\','+t.lastIdx+',this.value)" title="처리 기한 설정" style="flex:0 0 40%;margin:0;padding:6px 6px;font-size:10.5px;border-color:'+(t.due?'var(--s3)':'var(--am)')+'">'
@@ -7293,7 +7323,7 @@ function tljCarryList(name){
   var nm=name||(ME?ME.name:''); var out=[];
   ((DB.tlj&&DB.tlj[nm])||[]).forEach(function(e){
     (e.doneItems||[]).forEach(function(r,ri){
-      if((r.st==='ing'||r.st==='todo') && !r.moved) out.push({eid:e.id, idx:ri, date:e.date, text:r.text, st:r.st, due:r.due||''});
+      if((r.st==='ing'||r.st==='todo') && !r.moved) out.push({eid:e.id, idx:ri, date:e.date, text:r.text, st:r.st, due:r.due||'', prog:r.prog||''});
     });
   });
   out.sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
@@ -7384,7 +7414,7 @@ function tljCarryTake(eid,idx){
   r.moved=1;
   if(!Array.isArray(window._tljDone)) window._tljDone=[];
   if(window._tljDone.length===1 && !window._tljDone[0].text) window._tljDone=[];
-  window._tljDone.push({text:r.text, hours:'', st:'ing'});
+  window._tljDone.push({text:r.text, hours:'', st:'ing', due:r.due||'', prog:r.prog||''});
   saveAll(); _renderTlj(); _tljRestoreForm(f);
   toast('→ 오늘 일지로 가져왔어요 (상태를 정해서 저장하세요)','var(--g)');
 }
@@ -8092,18 +8122,21 @@ function sjfView(id){
     }).join('')+'</div>';
   if(e.ji&&e.ji.length){ h+=_tjfSecLbl('🔻','[지시▼] 팀장에게 내린 지시','');
     e.ji.forEach(function(r,i){ h+=box('<b style="color:var(--rd)">지-'+('0'+(i+1)).slice(-2)+'</b> <b>'+dEsc(r.text||'')+'</b>'
-      +'<br><span style="font-size:11px;color:var(--t2)">'+(r.tm?'담당: '+dEsc(r.tm)+' · ':'')+(r.due?'기한: '+dEsc(r.due)+' · ':'')+(r.prog?'진행 '+dEsc(r.prog)+'%':'')+'</span>'
-      +(r.crit?'<br><span style="font-size:11px;color:var(--t2)">완료 기준: '+dEsc(r.crit)+'</span>':'')); }); }
+      +'<br><span style="font-size:11px;color:var(--t2)">'+(r.tm?'담당: '+dEsc(r.tm)+' · ':'')+(r.due?'기한: '+dEsc(r.due):'')+'</span>'
+      +(r.crit?'<br><span style="font-size:11px;color:var(--t2)">완료 기준: '+dEsc(r.crit)+'</span>':'')
+      +((r.prog!==''&&r.prog!==undefined)?progBar(r.prog,{h:6}):'')); }); }
   var ckAny=(e.chk||[]).some(function(r){ return r.tlj||r.wkp||(r.obey||'').trim()||(r.prog||'').trim()||(r.match||'').trim()||(r.fb||'').trim(); });
   if(ckAny){ h+=_tjfSecLbl('🔎','[확인◎] 팀장 일지·조치 확인','');
     (e.chk||[]).forEach(function(r){ h+=box('<b>'+dEsc(r.dept||'')+'</b> · '
       +'<span style="font-size:10.5px;font-weight:700;color:'+(r.tlj?'var(--g)':'var(--rd)')+'">'+(r.tlj?'✓ 일지 작성':'⬜ 일지 작성')+'</span> · '
       +'<span style="font-size:10.5px;font-weight:700;color:'+(r.wkp?'var(--am)':'var(--t3)')+'">'+(r.wkp?'✓ 주간계획 제출':'⬜ 주간계획 제출')+'</span>'
       +(r.obey?'<br><span style="font-size:11px;color:var(--t2)">지시 이행: '+dEsc(r.obey)+'</span>':'')
-      +((r.prog||r.match)?'<br><span style="font-size:11px;color:var(--t2)">'+(r.prog?'조치 진행률 '+dEsc(r.prog)+'%':'')+(r.prog&&r.match?' · ':'')+(r.match?'주간계획 일치율 '+dEsc(r.match)+'%':'')+'</span>':'')
+      +((r.match)?'<br><span style="font-size:11px;color:var(--t2)">주간계획 일치율 '+dEsc(r.match)+'%</span>':'')
+      +((r.prog!==''&&r.prog!==undefined&&r.prog!==null&&String(r.prog).trim()!=='')?'<br><span style="font-size:10px;color:var(--t3);font-weight:700">조치 진행률</span>'+progBar(r.prog,{h:6}):'')
       +(r.fb?'<br><span style="font-size:11px;color:var(--pu)">피드백: '+dEsc(r.fb)+'</span>':'')); }); }
   if(e.ex&&e.ex.length){ h+=_tjfSecLbl('✅','[실행▲] 한 일','');
-    e.ex.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.prog?' · 진행 '+dEsc(r.prog)+'%':'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'); }); }
+    e.ex.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'
+      +((r.prog!==''&&r.prog!==undefined)?progBar(r.prog,{h:6}):'')); }); }
   if(e.md&&e.md.length){ h+=_tjfSecLbl('💬','[면담■] 면담','');
     e.md.forEach(function(r){ h+=box('<b>'+dEsc(r.t||'')+'</b>'+(r.kind?' <span style="font-size:10px;background:var(--s2);border-radius:5px;padding:1px 6px">'+dEsc(r.kind)+'</span>':'')
       +(r.note?'<br>내용: '+dEsc(r.note):'')+(r.next?'<br>다음 조치: '+dEsc(r.next):'')); }); }
@@ -8367,9 +8400,11 @@ function tjfView(id){
       +(r.to?'<br><span style="font-size:11px;color:var(--t2)">전달: '+dEsc(r.to)+'</span>':'')
       +'<br><span style="font-size:10.5px;font-weight:700;color:'+(r.u?'var(--g)':'var(--rd)')+'">'+(r.u?'✓ 이해 확인':'⬜ 이해 확인')+'</span> · '
       +'<span style="font-size:10.5px;font-weight:700;color:'+(r.m?'var(--am)':'var(--t3)')+'">'+(r.m?'✓ 중간 점검':'⬜ 중간 점검')+'</span> · '
-      +'<span style="font-size:10.5px;font-weight:700;color:'+(r.r?'var(--acc)':'var(--t3)')+'">'+(r.r?'✓ 보고':'⬜ 보고')+'</span>'); }); }
+      +'<span style="font-size:10.5px;font-weight:700;color:'+(r.r?'var(--acc)':'var(--t3)')+'">'+(r.r?'✓ 보고':'⬜ 보고')+'</span>'
+      +stageBar([{lb:'전달',on:1},{lb:'이해 확인',on:r.u},{lb:'중간 점검',on:r.m},{lb:'보고',on:r.r}])); }); }
   if(e.ex&&e.ex.length){ h+=_tjfSecLbl('✅','[실행] 한 일','');
-    e.ex.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+' · '+dEsc(r.src||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.prog?' · 진행 '+dEsc(r.prog)+'%':'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'); }); }
+    e.ex.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+' · '+dEsc(r.src||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'
+      +((r.prog!==''&&r.prog!==undefined)?progBar(r.prog,{h:6}):'')); }); }
   var ck=e.chk||{};
   if((ck.absent||ck.counsel||ck.risk||ck.note||'').trim()){
     h+=_tjfSecLbl('🔎','[확인] 부서 현황','')
