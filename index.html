@@ -6493,6 +6493,7 @@ function openAdminEvalFor(adminName) {
   if (titleEl) titleEl.textContent = adminName + ' 관리자 평가';
   for(var i=0; i<10; i++) updateAdminEvalItemUI(i);
   updateAdminEvalScorePreview();
+  try{ window._aevalAuto=calcAdminEvalAuto(adminName); _renderAevalHints(); }catch(e){}
   openModal('ov-admin-eval');
 }
 
@@ -6549,6 +6550,92 @@ function saveAdminEval() {
   renderAdminHome();
 }
 
+// ── 👔 평가 자동 추천 (앱 기록 근거 → 항목별 상·중·하 추천, 원장 확정) ──
+function calcAdminEvalAuto(name){
+  var ym=getYearMonth();
+  var tst=(typeof calcAdminTljStats==='function')?(calcAdminTljStats(name)||{days:0,linked:0}):{days:0,linked:0};
+  var mst=(typeof calcAdminMeetStats==='function')?calcAdminMeetStats(name):null;
+  var ust=(typeof calcAdminUpgStats==='function')?(calcAdminUpgStats(name)||{proposed:0,confirmed:0}):{proposed:0,confirmed:0};
+  var dst=(typeof calcAdminDutyScore==='function')?calcAdminDutyScore(name):null;
+  var missM=(DB.wkmiss||[]).filter(function(w){ return w&&(w.name===name||String(w.id||'').indexOf('wm'+name+'_')===0)&&String(w.wk||'').slice(0,7)===ym; }).length;
+  var tjs=(DB.tjform||[]).filter(function(e){ return e&&e.name===name&&(e.date||'').slice(0,7)===ym; });
+  var passN=0, passU=0, fbN=0, fbT={}, riskN=0;
+  tjs.forEach(function(e){
+    (e.pass||[]).forEach(function(r){ passN++; if(r.u) passU++; });
+    (e.fb||[]).forEach(function(r){ fbN++; if((r.t||'').trim()) fbT[r.t.trim()]=1; });
+    if(e.chk&&(e.chk.risk||'').trim()) riskN++;
+  });
+  var fbDist=Object.keys(fbT).length;
+  var passTag=0, wdN=0;
+  (DB.dutyck||[]).forEach(function(e){
+    if(!e||e.by!==name||String(e.wk||'').slice(0,7)!==ym) return;
+    var st=null; DUTY_DATA.forEach(function(c){ c.items.forEach(function(it){ if(it.id===e.item&&it.steps[e.si]) st=it.steps[e.si]; }); });
+    if(st&&st.t==='전달') passTag++;
+    if(e.item==='wd') wdN++;
+  });
+  var ntAll=0, ntRead=0;
+  try{ (DB.notices||[]).forEach(function(n2){ if(!n2||String(n2.date||'').slice(0,7)!==ym) return; ntAll++; if(n2.reads&&n2.reads[name]) ntRead++; }); }catch(_e){}
+  var out=[];
+  function G(rec,why){ out.push({rec:rec, why:why}); }
+  // 1. 솔선수범 — 일지·주간계획 기한
+  G(tst.days>=12&&missM===0?'상':(tst.days>=6?'중':'하'), '일지 '+tst.days+'일 · 주간계획 미제출 '+missM+'회');
+  // 2. 형평성 — 면담 대상 분포
+  G(fbN>=2&&fbDist>=2?'상':(fbN>=1?'중':null), fbN?('면담 '+fbN+'건 · 대상 '+fbDist+'명'):'면담 기록 없음 — 직접 평가');
+  // 3. 학원을 위하는 자세 — 업그레이드
+  G((ust.confirmed>=1||ust.proposed>=2)?'상':(ust.proposed>=1?'중':'하'), '업그레이드 제안 '+ust.proposed+'건 · 확정 '+ust.confirmed+'건');
+  // 4. 지시 명확 — 전달 이해 확인율
+  if(passN>0){ var ur=Math.round(passU/passN*100); G(ur>=80?'상':(ur>=50?'중':'하'), '전달 '+passN+'건 중 이해 확인 '+passU+'건 ('+ur+'%)'); }
+  else G(null,'팀장일지 전달 기록 없음 — 직접 평가');
+  // 5. 수행 원만 — 기한 내 처리율
+  if(mst&&mst.rate!==null) G(mst.rate>=90?'상':(mst.rate>=60?'중':'하'), '회의 할 일 기한 내 '+mst.rate+'%');
+  else if(tst.linked>=2) G(tst.linked>=5?'상':'중', '회의 할 일 처리 '+tst.linked+'건');
+  else G(null,'처리 기록 없음 — 직접 평가');
+  // 6. 능동적 설계 — 주간계획·분장표
+  G((missM===0&&dst&&dst.score>=50)?'상':(missM===0?'중':'하'), '주간계획 미제출 '+missM+'회'+(dst?' · 분장표 '+dst.score+'점':' · 분장표 기록 없음'));
+  // 7. 퇴원 인식 — 퇴원 징후 기재율·분장표 방어
+  if(tjs.length){ var rr=Math.round(riskN/tjs.length*100); G(rr>=80?'상':(rr>=40?'중':'하'), '팀장일지 '+tjs.length+'건 중 퇴원 징후 기재 '+riskN+'건 ('+rr+'%)'); }
+  else if(wdN>0) G('중','분장표 퇴원 방어 체크 '+wdN+'건');
+  else G(null,'기록 없음 — 직접 평가');
+  // 8. 분배 — 분장표 전달▶
+  G(passTag>=3?'상':(passTag>=1?'중':null), passTag?('분장표 전달▶ 체크 '+passTag+'건'):'분배 기록 없음 — 직접 평가');
+  // 9. 양성 — 면담 건수 (월 1회 기준)
+  G(fbN>=2?'상':(fbN===1?'중':'하'), '면담 기록 '+fbN+'건 (기준 월 1회)');
+  // 10. 협조 — 회의 조치·공지 확인
+  var subs=[]; if(mst&&mst.rate!==null) subs.push(mst.rate); if(ntAll>0) subs.push(Math.round(ntRead/ntAll*100));
+  if(subs.length){ var av=Math.round(subs.reduce(function(a2,b2){return a2+b2;},0)/subs.length);
+    G(av>=80?'상':(av>=50?'중':'하'), (mst&&mst.rate!==null?('회의 조치 '+mst.rate+'%'):'')+(mst&&mst.rate!==null&&ntAll?' · ':'')+(ntAll?('공지 확인 '+ntRead+'/'+ntAll):''));
+  } else G(null,'기록 없음 — 직접 평가');
+  return out;
+}
+function _renderAevalHints(){
+  var auto=window._aevalAuto||[];
+  var old=document.getElementById('aeval-autoall-bar'); if(old) old.remove();
+  var tn=document.getElementById('admineval-target-name');
+  var nRec=auto.filter(function(x){ return x&&x.rec; }).length;
+  if(tn) tn.insertAdjacentHTML('afterend','<div id="aeval-autoall-bar" style="margin-bottom:10px">'
+    +'<button onclick="aevalUseRecAll()" style="width:100%;background:var(--pu);color:#fff;border:none;border-radius:9px;padding:9px;font-weight:700;cursor:pointer;font-size:12.5px">✨ 추천대로 모두 적용 ('+nRec+'/10항목 · 앱 기록 근거)</button>'
+    +'<div style="font-size:9.5px;color:var(--t3);margin-top:3px;line-height:1.5;text-align:center">일지·주간계획·회의·팀장일지·분장표·업그레이드 기록으로 계산한 추천이에요 — 적용 후 항목별로 바꿀 수 있어요</div></div>');
+  for(var i=0;i<10;i++){
+    var ex=document.getElementById('aeval-hint-'+i); if(ex) ex.remove();
+    var chip=document.getElementById('aeval-'+i+'-high'); if(!chip) continue;
+    var row=chip.parentElement&&chip.parentElement.parentElement; if(!row) continue;
+    var a2=auto[i]||{rec:null,why:''};
+    var col=a2.rec==='상'?'var(--g)':a2.rec==='중'?'var(--am)':a2.rec==='하'?'var(--rd)':'var(--t3)';
+    row.insertAdjacentHTML('afterend','<div id="aeval-hint-'+i+'" style="font-size:10px;color:var(--t3);padding:4px 0 8px;line-height:1.5">📈 '+a2.why+' → 추천 <b style="color:'+col+'">'+(a2.rec||'직접 평가')+'</b>'
+      +(a2.rec?' <button onclick="aevalUseRec('+i+')" style="font-size:9.5px;background:var(--s2);border:1px solid var(--s3);border-radius:6px;padding:1px 8px;cursor:pointer;color:var(--acc);font-weight:700">적용</button>':'')+'</div>');
+  }
+}
+function aevalUseRec(i){
+  var a2=(window._aevalAuto||[])[i]; if(!a2||!a2.rec) return;
+  currentAdminEvalData[i]=a2.rec;
+  updateAdminEvalItemUI(i); updateAdminEvalScorePreview();
+}
+function aevalUseRecAll(){
+  (window._aevalAuto||[]).forEach(function(a2,i){ if(a2&&a2.rec) currentAdminEvalData[i]=a2.rec; });
+  for(var i=0;i<10;i++) updateAdminEvalItemUI(i);
+  updateAdminEvalScorePreview();
+  toast('✨ 추천 등급을 적용했어요 — 항목별로 바꿀 수 있어요','var(--g)');
+}
 // ═══ 🏆 관리자 순위·점수 상세 (원장 전용) ═══
 function _adminScoreDetail(name){
   var a=((DB.cfg&&DB.cfg.admins)||[]).find(function(x){ return x&&x.name===name; })||{};
