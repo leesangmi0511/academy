@@ -8151,25 +8151,53 @@ function sjfCan(){
 function _sjfList(){ if(!Array.isArray(DB.sjform)) DB.sjform=[]; return DB.sjform; }
 function openSjForm(){
   if(!sjfCan()){ toast('실장일지 권한이 없어요 — 원장님이 [권한 관리]에서 열 수 있어요','var(--rd)'); return; }
-  _renderSjfList();
+  window._sjfQ=null; _renderSjfList();
 }
-function _renderSjfList(){
-  var ex=document.getElementById('ov-sjform'); if(ex) ex.remove();
+function _sjfFiltList(){
+  var q=window._sjfQ||{};
   var list=_sjfList().slice().sort(function(a,b){ return (b.date||'').localeCompare(a.date||'') || (b.ts||0)-(a.ts||0); });
-  var h='<div class="ov open" id="ov-sjform" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
-    +'<div class="mt2">📘 실장일지</div>'
-    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">지시▼ → 확인◎ → 실행▲ → 면담■ → 보고▲ 순서의 공식 실장일지입니다. 기한·완료 기준이 없는 지시는 내리지 않습니다.</div>'
-    +'<button class="btn" style="margin-bottom:10px" onclick="sjfNew()">➕ 새 실장일지 작성</button>'
-    +'<div style="background:var(--s1);border:1px solid var(--s3);border-radius:var(--r);margin-bottom:12px;max-height:340px;overflow:auto">';
-  if(!list.length) h+='<div style="padding:18px;text-align:center;color:var(--t3);font-size:12.5px">작성된 실장일지가 없어요</div>';
-  else list.slice(0,60).forEach(function(e){
+  if(q.d) list=list.filter(function(e){ return (e.date||'')===q.d; });
+  if(q.t){ var t=q.t.toLowerCase(); list=list.filter(function(e){ try{ return JSON.stringify(e).toLowerCase().indexOf(t)>=0; }catch(_x){ return true; } }); }
+  return list;
+}
+function _sjfListInner(){
+  var q=window._sjfQ||{};
+  var list=_sjfFiltList();
+  var h='';
+  if(!list.length) return '<div style="padding:18px;text-align:center;color:var(--t3);font-size:12.5px">'+((q.d||q.t)?'🔍 검색 결과가 없어요':'작성된 실장일지가 없어요')+'</div>';
+  if(q.d||q.t) h+='<div style="padding:7px 10px;font-size:10.5px;color:var(--acc);font-weight:700;border-bottom:1px solid var(--s2)">🔍 '+list.length+'건 찾음</div>';
+  list.slice(0,60).forEach(function(e){
     var ap=0; SJF_APPR.forEach(function(a){ if(e.appr&&e.appr[a[0]]) ap++; });
     h+='<div onclick="sjfView(\''+e.id+'\')" style="padding:10px;border-bottom:1px solid var(--s2);cursor:pointer">'
       +'<div style="font-size:12.5px;font-weight:700">'+dEsc(e.date||'')+' · '+dEsc(e.name||'')+'</div>'
       +'<div style="font-size:10.5px;color:var(--t3);margin-top:1px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · 결재 <b style="color:'+(ap===3?'var(--g)':'var(--am)')+'">'+ap+'/3</b>'
       +(e.ji&&e.ji.length?' · 지시 '+e.ji.length+'건':'')+(e.ex&&e.ex.length?' · 실행 '+e.ex.length+'건':'')+'</div></div>';
   });
-  h+='</div><button class="btn ghost" onclick="document.getElementById(\'ov-sjform\').remove()">닫기</button></div></div>';
+  return h;
+}
+function sjfSearch(){
+  window._sjfQ={d:(document.getElementById('sjf-sd')||{}).value||'', t:((document.getElementById('sjf-sq')||{}).value||'').trim()};
+  var bx=document.getElementById('sjf-lsbox'); if(bx) bx.innerHTML=_sjfListInner();
+}
+function sjfSearchClr(){
+  window._sjfQ=null;
+  var d=document.getElementById('sjf-sd'); if(d) d.value='';
+  var t=document.getElementById('sjf-sq'); if(t) t.value='';
+  var bx=document.getElementById('sjf-lsbox'); if(bx) bx.innerHTML=_sjfListInner();
+}
+function _renderSjfList(){
+  var ex=document.getElementById('ov-sjform'); if(ex) ex.remove();
+  var q=window._sjfQ||{};
+  var h='<div class="ov open" id="ov-sjform" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">📘 실장일지</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">지시▼ → 확인◎ → 실행▲ → 면담■ → 보고▲ 순서의 공식 실장일지입니다. 기한·완료 기준이 없는 지시는 내리지 않습니다.</div>'
+    +'<button class="btn" style="margin-bottom:10px" onclick="sjfNew()">➕ 새 실장일지 작성</button>'
+    +'<div style="display:flex;gap:6px;margin-bottom:8px">'
+    +'<input type="date" class="fi" id="sjf-sd" value="'+dEsc(q.d||'')+'" onchange="sjfSearch()" title="날짜로 찾기" style="flex:0 0 37%;margin:0;padding:7px 8px;font-size:11.5px">'
+    +'<input class="fi" id="sjf-sq" value="'+dEsc(q.t||'')+'" oninput="sjfSearch()" placeholder="🔍 내용·이름·지시 검색" style="flex:1;margin:0;padding:7px 9px;font-size:11.5px">'
+    +'<button onclick="sjfSearchClr()" title="검색 지우기" style="flex-shrink:0;font-size:12px;background:var(--s1);border:1px solid var(--s3);border-radius:9px;padding:0 10px;cursor:pointer;color:var(--t3)">✕</button></div>'
+    +'<div id="sjf-lsbox" style="background:var(--s1);border:1px solid var(--s3);border-radius:var(--r);margin-bottom:12px;max-height:340px;overflow:auto">'+_sjfListInner()+'</div>'
+    +'<button class="btn ghost" onclick="document.getElementById(\'ov-sjform\').remove()">닫기</button></div></div>';
   document.body.insertAdjacentHTML('beforeend', h);
 }
 // ── 작성/수정 ──
@@ -8448,25 +8476,53 @@ function _tjfList(){ if(!Array.isArray(DB.tjform)) DB.tjform=[]; return DB.tjfor
 function _tjfWeekLabel(d){ try{ var x=new Date(d); return (x.getMonth()+1)+'월 '+Math.ceil(x.getDate()/7)+'주차'; }catch(e){ return ''; } }
 function openTjForm(){
   if(!tjfCan()){ toast('팀장일지 양식 권한이 없어요 — 원장님이 [권한 관리]에서 열 수 있어요','var(--rd)'); return; }
-  window._tjfView=null; _renderTjfList();
+  window._tjfView=null; window._tjfQ=null; _renderTjfList();
 }
-function _renderTjfList(){
-  var ex=document.getElementById('ov-tjform'); if(ex) ex.remove();
+function _tjfFiltList(){
+  var q=window._tjfQ||{};
   var list=_tjfList().slice().sort(function(a,b){ return (b.date||'').localeCompare(a.date||'') || (b.ts||0)-(a.ts||0); });
-  var h='<div class="ov open" id="ov-tjform" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
-    +'<div class="mt2">📑 팀장일지 양식</div>'
-    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">전달 → 실행 → 확인 → 면담 → 보고 순서의 공식 팀장일지입니다. 지금은 원장단만 사용하며, 원장님이 [🔐 권한 관리 → 📑 팀장일지 양식]에서 관리자·강사로 작성 권한을 늘릴 수 있어요.</div>'
-    +'<button class="btn" style="margin-bottom:10px" onclick="tjfNew()">➕ 새 팀장일지 작성</button>'
-    +'<div style="background:var(--s1);border:1px solid var(--s3);border-radius:var(--r);margin-bottom:12px;max-height:340px;overflow:auto">';
-  if(!list.length) h+='<div style="padding:18px;text-align:center;color:var(--t3);font-size:12.5px">작성된 팀장일지가 없어요</div>';
-  else list.slice(0,60).forEach(function(e){
+  if(q.d) list=list.filter(function(e){ return (e.date||'')===q.d; });
+  if(q.t){ var t=q.t.toLowerCase(); list=list.filter(function(e){ try{ return JSON.stringify(e).toLowerCase().indexOf(t)>=0; }catch(_x){ return true; } }); }
+  return list;
+}
+function _tjfListInner(){
+  var q=window._tjfQ||{};
+  var list=_tjfFiltList();
+  var h='';
+  if(!list.length) return '<div style="padding:18px;text-align:center;color:var(--t3);font-size:12.5px">'+((q.d||q.t)?'🔍 검색 결과가 없어요':'작성된 팀장일지가 없어요')+'</div>';
+  if(q.d||q.t) h+='<div style="padding:7px 10px;font-size:10.5px;color:var(--acc);font-weight:700;border-bottom:1px solid var(--s2)">🔍 '+list.length+'건 찾음</div>';
+  list.slice(0,60).forEach(function(e){
     var ap=0; TJF_APPR.forEach(function(a){ if(e.appr&&e.appr[a[0]]) ap++; });
     h+='<div onclick="tjfView(\''+e.id+'\')" style="padding:10px;border-bottom:1px solid var(--s2);cursor:pointer">'
       +'<div style="font-size:12.5px;font-weight:700">'+dEsc(e.date||'')+' · '+dEsc(e.name||'')+(e.dept?' <span style="font-size:10px;background:var(--s2);color:var(--acc);border-radius:5px;padding:1px 6px;font-weight:700">'+dEsc(e.dept)+'</span>':'')+'</div>'
       +'<div style="font-size:10.5px;color:var(--t3);margin-top:1px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · 결재 <b style="color:'+(ap===4?'var(--g)':'var(--am)')+'">'+ap+'/4</b>'
       +(e.ex&&e.ex.length?' · 실행 '+e.ex.length+'건':'')+(e.pass&&e.pass.length?' · 전달 '+e.pass.length+'건':'')+'</div></div>';
   });
-  h+='</div><button class="btn ghost" onclick="document.getElementById(\'ov-tjform\').remove()">닫기</button></div></div>';
+  return h;
+}
+function tjfSearch(){
+  window._tjfQ={d:(document.getElementById('tjf-sd')||{}).value||'', t:((document.getElementById('tjf-sq')||{}).value||'').trim()};
+  var bx=document.getElementById('tjf-lsbox'); if(bx) bx.innerHTML=_tjfListInner();
+}
+function tjfSearchClr(){
+  window._tjfQ=null;
+  var d=document.getElementById('tjf-sd'); if(d) d.value='';
+  var t=document.getElementById('tjf-sq'); if(t) t.value='';
+  var bx=document.getElementById('tjf-lsbox'); if(bx) bx.innerHTML=_tjfListInner();
+}
+function _renderTjfList(){
+  var ex=document.getElementById('ov-tjform'); if(ex) ex.remove();
+  var q=window._tjfQ||{};
+  var h='<div class="ov open" id="ov-tjform" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">📑 팀장일지 양식</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">전달 → 실행 → 확인 → 면담 → 보고 순서의 공식 팀장일지입니다. 지금은 원장단만 사용하며, 원장님이 [🔐 권한 관리 → 📑 팀장일지 양식]에서 관리자·강사로 작성 권한을 늘릴 수 있어요.</div>'
+    +'<button class="btn" style="margin-bottom:10px" onclick="tjfNew()">➕ 새 팀장일지 작성</button>'
+    +'<div style="display:flex;gap:6px;margin-bottom:8px">'
+    +'<input type="date" class="fi" id="tjf-sd" value="'+dEsc(q.d||'')+'" onchange="tjfSearch()" title="날짜로 찾기" style="flex:0 0 37%;margin:0;padding:7px 8px;font-size:11.5px">'
+    +'<input class="fi" id="tjf-sq" value="'+dEsc(q.t||'')+'" oninput="tjfSearch()" placeholder="🔍 내용·이름·부서 검색" style="flex:1;margin:0;padding:7px 9px;font-size:11.5px">'
+    +'<button onclick="tjfSearchClr()" title="검색 지우기" style="flex-shrink:0;font-size:12px;background:var(--s1);border:1px solid var(--s3);border-radius:9px;padding:0 10px;cursor:pointer;color:var(--t3)">✕</button></div>'
+    +'<div id="tjf-lsbox" style="background:var(--s1);border:1px solid var(--s3);border-radius:var(--r);margin-bottom:12px;max-height:340px;overflow:auto">'+_tjfListInner()+'</div>'
+    +'<button class="btn ghost" onclick="document.getElementById(\'ov-tjform\').remove()">닫기</button></div></div>';
   document.body.insertAdjacentHTML('beforeend', h);
 }
 // ── 작성/수정 ──
