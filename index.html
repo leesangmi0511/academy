@@ -161,6 +161,92 @@ var _auth = {
   }
 };
 
+// ═══ 📒 과제앱(루트탑강의실앱) 교무일지 연동 ═══
+// 팀장·실장이 관리자일지를 저장하면 과제앱 교무실 일지(appData/journal_YYYY-MM → d[날짜].__mgr[이름])에 함께 올라가고,
+// 일지 작성 화면에는 그날 강사들이 낸 교무일지 요약이 보인다.
+var _HW={ apiKey:"AIzaSyBB0bUWR_fUdoLGjcof7nDGocHMzNhTvzU", base:"https://firestore.googleapis.com/v1/projects/rt-hw-app/databases/(default)/documents" };
+var _hwAuth={ _tok:null, _exp:0, _p:null,
+  token:function(){
+    if(_hwAuth._tok && Date.now()<_hwAuth._exp-60000) return Promise.resolve(_hwAuth._tok);
+    if(_hwAuth._p) return _hwAuth._p;
+    var rt=null; try{ rt=localStorage.getItem('hw_fbrt')||null; }catch(e){}
+    var url, ct, body, mode;
+    if(rt){ mode='refresh'; url='https://securetoken.googleapis.com/v1/token?key='+_HW.apiKey; ct='application/x-www-form-urlencoded'; body='grant_type=refresh_token&refresh_token='+encodeURIComponent(rt); }
+    else { mode='anon'; url='https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+_HW.apiKey; ct='application/json'; body=JSON.stringify({returnSecureToken:true}); }
+    _hwAuth._p=fetch(url,{method:'POST',headers:{'Content-Type':ct},body:body}).then(function(r){ return r.json(); }).then(function(j){
+      var tok=j.idToken||j.id_token, nrt=j.refreshToken||j.refresh_token, exp=j.expiresIn||j.expires_in||3600;
+      if(!tok) throw new Error('no token');
+      _hwAuth._tok=tok; _hwAuth._exp=Date.now()+parseInt(exp,10)*1000; _hwAuth._p=null;
+      try{ if(nrt) localStorage.setItem('hw_fbrt',nrt); }catch(e){}
+      return tok;
+    }).catch(function(){
+      _hwAuth._p=null;
+      if(mode==='refresh'){ try{ localStorage.removeItem('hw_fbrt'); }catch(e){} return _hwAuth.token(); }
+      return null;
+    });
+    return _hwAuth._p;
+  }
+};
+function _hwFp(s){ s=String(s); return /^[A-Za-z_][A-Za-z_0-9]*$/.test(s)?s:'`'+s.replace(/\\/g,'\\\\').replace(/`/g,'\\`')+'`'; }
+function _hwIsMgr(name){ var t=admTitle(name)||''; return /팀장|실장/.test(t); }
+// 관리자일지 1건 → 과제앱 교무일지 (삭제·임시저장이면 지움)
+function hwJournalPush(name, e, remove){
+  try{
+    if(!name || !e || !e.date) return;
+    if(!_hwIsMgr(name) && !remove) return;
+    var date=e.date, docPath='/appData/journal_'+date.slice(0,7);
+    var fp='d.'+_hwFp(date)+'.__mgr.'+_hwFp(name);
+    var del=remove || !!e.draft;
+    var val={ name:name, title:admTitle(name)||'', date:date, at:e.ts||Date.now(),
+      done:e.done||'', plan:e.plan||'', issue:e.issue||'',
+      doneItems:(e.doneItems||[]).filter(function(r){ return r&&r.text; }).map(function(r){ return {text:r.text||'', detail:r.detail||'', hours:r.hours||'', st:r.st||'done'}; }),
+      linked:(e.linked||[]).map(function(l){ return {text:l.text||'', hours:l.hours||''}; }) };
+    var body=del?{fields:{}}:{fields:{ d:{mapValue:{fields:(function(){ var o={}; o[date]={mapValue:{fields:{ __mgr:{mapValue:{fields:(function(){ var p={}; p[name]=_FS._toFS(val); return p; })()}} }}}; return o; })()}} }};
+    _hwAuth.token().then(function(tok){
+      if(!tok) throw new Error('과제앱 인증 실패');
+      return fetch(_HW.base+docPath+'?key='+_HW.apiKey+'&updateMask.fieldPaths='+encodeURIComponent(fp),{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body)});
+    }).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); delete _hwCache[date]; if(!del) toast('📒 과제앱 교무일지에도 올라갔어요','var(--g)'); })
+      .catch(function(err){ try{ console.warn('교무일지 연동 실패', err); }catch(_e){} if(!del) toast('⚠ 과제앱 교무일지 연동 실패 — 관리앱에는 저장됐어요','var(--am)'); });
+  }catch(err){ try{ console.warn('교무일지 연동 오류', err); }catch(_e){} }
+}
+// 과제앱 교무일지 읽기 (그날 강사 일지 요약용)
+var _hwCache={};
+function hwJournalLoad(date){
+  var c=_hwCache[date]; if(c && Date.now()-c.t<60000) return Promise.resolve(c.v);
+  return _hwAuth.token().then(function(tok){
+    if(!tok) throw new Error('auth');
+    return fetch(_HW.base+'/appData/journal_'+date.slice(0,7)+'?key='+_HW.apiKey,{headers:{Authorization:'Bearer '+tok}});
+  }).then(function(r){ if(r.status===404) return null; if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(function(doc){ var d={}; try{ if(doc&&doc.fields&&doc.fields.d) d=_FS._fromFS(doc.fields.d)||{}; }catch(e){} var v=d[date]||{}; _hwCache[date]={t:Date.now(),v:v}; return v; });
+}
+function hwJournalBox(date){
+  var box=document.getElementById('tlj-hwbox'); if(!box || !date) return;
+  box.setAttribute('data-d',date);
+  box.innerHTML='<div style="font-size:11px;color:var(--t3);padding:4px 0 8px">📒 과제앱 교무일지 불러오는 중…</div>';
+  hwJournalLoad(date).then(function(day){
+    if(box.getAttribute('data-d')!==date) return;
+    var ks=Object.keys(day||{}).filter(function(k){ return k!=='__admin' && k!=='__mgr' && day[k] && day[k].at; });
+    var rows=[], hand=[], orders=0, ordersDone=0;
+    ks.forEach(function(k){ var e=day[k]; (e.rows||[]).forEach(function(r){ rows.push({inst:e.name, r:r}); }); (e.handover||[]).forEach(function(x){ if(x&&x.text) hand.push(e.name+' → '+(x.to||'')+': '+x.text); }); (e.orders||[]).forEach(function(o){ if(o&&o.text){ orders++; if(o.done) ordersDone++; } }); });
+    var rep=rows.filter(function(x){ return x.r.report && x.r.counsel; }), desk=rows.filter(function(x){ return x.r.deskReq && x.r.absent; }), mk=rows.filter(function(x){ return x.r.makeup==='yes'; });
+    var adm=day.__admin||{};
+    var h='<div style="background:var(--s1);border:1.5px solid var(--acc);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:11.5px;line-height:1.65">'
+      +'<div style="font-weight:800;color:var(--acc);margin-bottom:3px">📒 '+date.slice(5).replace('-','/')+' 교무일지 (과제앱) — 강사 '+ks.length+'명 제출</div>';
+    if(!ks.length) h+='<div style="color:var(--t3)">아직 제출된 강사 일지가 없어요</div>';
+    else{
+      h+='<div>제출: '+ks.map(function(k){ return dEsc(day[k].name||''); }).join(', ')+'</div>';
+      if(rep.length) h+='<div style="color:var(--rd);font-weight:700">🚨 원장 보고 '+rep.length+'건 — '+rep.map(function(x){ return dEsc(x.inst+'('+(x.r.cls||'')+'): '+x.r.counsel); }).join(' / ')+'</div>';
+      if(desk.length) h+='<div style="color:var(--am);font-weight:700">📞 데스크 연락 요청 '+desk.length+'건</div>';
+      if(mk.length) h+='<div>보강 필요 '+mk.length+'건 — '+mk.map(function(x){ return dEsc(x.inst+'('+(x.r.cls||'')+')'); }).join(', ')+'</div>';
+      if(orders) h+='<div>받은 지시 '+orders+'건 중 완료 '+ordersDone+'건</div>';
+      if(hand.length) h+='<div>넘길 일: '+hand.slice(0,5).map(dEsc).join(' / ')+(hand.length>5?' 외 '+(hand.length-5)+'건':'')+'</div>';
+    }
+    if(adm.fbLead||adm.fbOffice) h+='<div style="margin-top:3px;color:var(--t2)">'+(adm.fbLead?'팀장 피드백: '+dEsc(adm.fbLead)+' ':'')+(adm.fbOffice?'· 실장 피드백: '+dEsc(adm.fbOffice):'')+'</div>';
+    if(_hwIsMgr(ME&&ME.name)) h+='<div style="font-size:10px;color:var(--t3);margin-top:3px">＊ 이 일지를 저장하면 과제앱 교무일지의 '+dEsc(admTitle(ME.name))+' 일지 칸에도 올라가요</div>';
+    box.innerHTML=h+'</div>';
+  }).catch(function(){ if(box.getAttribute('data-d')===date) box.innerHTML='<div style="font-size:11px;color:var(--t3);padding:4px 0 8px">📒 과제앱 교무일지를 불러오지 못했어요</div>'; });
+}
+
 // ═══ 서버 보안 잠금: 파이어베이스 실계정 연동 ═══
 var FB_SALT='RTFB$v1$';
 function _fbEmail(role,name){ return 'u'+_sha256(FB_SALT+role+'|'+String(name||'')).slice(0,24)+'@rtacad.app'; }
@@ -6587,6 +6673,7 @@ function _renderTlj(){
       +'<label class="fl">✅ 오늘 한 일 (작업시간 선택)</label><div id="tlj-done-rows"></div>'
       +'<button onclick="tljDoneAdd()" style="width:100%;margin:2px 0 10px;padding:8px;border-radius:9px;border:1px dashed var(--g);background:none;color:var(--g);font-size:12px;font-weight:700;cursor:pointer">+ 한 일 추가</button>'
       +'<label class="fl">📌 예정·진행 중</label><textarea class="fi" id="tlj-plan" rows="2" placeholder="내일/이번 주 예정 업무 (선택)"></textarea>'
+      +'<div id="tlj-hwbox"></div>'
       +'<label class="fl">⚠ 특이사항 (선택)</label><textarea class="fi" id="tlj-issue" rows="2" placeholder="공유할 문제·건의 등"></textarea>'
       +'<label class="fl">📎 파일 첨부 (보고 자료 · 1개당 600KB 이하)</label>'
       +'<div id="tlj-files"></div>'
@@ -6663,6 +6750,7 @@ function _renderTlj(){
 // ── 같은 날짜 일지 불러와 이어쓰기 + 임시 저장 ──
 function _tljFindEntry(date){ return _tljList(ME.name).find(function(e){ return e.date===date; }); }
 function _tljBadge(date){
+  try{ hwJournalBox(date); }catch(_e){}
   var b=document.getElementById('tlj-editbadge'); if(!b) return;
   var e=_tljFindEntry(date);
   b.innerHTML=e?('<div style="font-size:11px;font-weight:700;color:'+(e.draft?'var(--am)':'var(--acc)')+';background:var(--s1);border:1px dashed '+(e.draft?'var(--am)':'var(--acc)')+';border-radius:9px;padding:7px 10px;margin:4px 0 8px">'
@@ -6899,6 +6987,7 @@ function tljSave(){
   }
   try{ logChange('관리자일지 '+(draft?'임시 저장':(ex?'수정':'작성')), ME.name+' '+date+(checked.length?' · 할 일 '+checked.length+'건 처리':'')); }catch(e){}
   saveAll();
+  try{ hwJournalPush(ME.name, ex || list.find(function(e){ return e.date===date; })); }catch(e){}
   if(draft){ toast('📝 임시 저장됐어요 — 이 날짜를 다시 열면 이어서 수정할 수 있어요','var(--am)'); _renderTlj(); return; }
   toast('🧑‍💼 일지가 저장됐어요'+(checked.length?' · 할 일 '+checked.length+'건이 회의록에 반영됐어요':'')+' ✓','var(--g)');
   _renderTlj();
@@ -6913,6 +7002,7 @@ function tljDel(name,id){
   });
   DB.tlj[name]=(DB.tlj[name]||[]).filter(function(e){ return e.id!==id; });
   _markGone(id);
+  try{ if(_de) hwJournalPush(name, _de, true); }catch(e){}
   try{ logChange('관리자일지 삭제', name+' '+id); }catch(e){}
   saveAll(); _renderTlj();
 }
