@@ -6469,7 +6469,10 @@ function openAdminEval() {
     if(dst) score += ' · 분장표 '+dst.score+'점';
     if(a.adminEvalTotal!==undefined){
       var baseT=Math.max(0,Math.min(100,a.adminEvalTotal+adjSum));
-      if(dst) score += ' → 종합 '+Math.round(baseT*0.6+dst.score*0.4)+'점 (60:40)';
+      var totT=dst?Math.round(baseT*0.6+dst.score*0.4):baseT;
+      var tsc2=(typeof _teacherScoreOf==='function')?_teacherScoreOf(a.name):null;
+      if(tsc2!==null&&tsc2<ADMIN_TGATE&&totT>tsc2) score += ' → 종합 '+tsc2+'점 (⚠ 강사 '+tsc2+'점 상한)';
+      else if(dst) score += ' → 종합 '+totT+'점 (60:40)';
       else if(adjSum!==0) score += ' → 종합 '+baseT+'점';
     }
     h += '<button onclick="document.getElementById(\'ov-admineval-menu\').remove();openAdminEvalFor(\''+a.name+'\')" '
@@ -6637,6 +6640,14 @@ function aevalUseRecAll(){
   toast('✨ 추천 등급을 적용했어요 — 항목별로 바꿀 수 있어요','var(--g)');
 }
 // ═══ 🏆 관리자 순위·점수 상세 (원장 전용) ═══
+var ADMIN_TGATE=70; // 강사 점수 기준선 — 미달이면 관리자 종합이 강사 점수를 넘지 못함
+function _teacherScoreOf(name){
+  var isT=((DB.cfg&&DB.cfg.teachers)||[]).some(function(t){ return t&&t.name===name; });
+  if(!isT) return null;
+  try{ var ym=getYearMonth(); var sc=DB.evalHistory&&DB.evalHistory[ym]&&DB.evalHistory[ym].tScores; if(sc&&sc[name]!==undefined) return Math.round(sc[name]); }catch(e){}
+  try{ var r=calcMyRank(name); if(r&&typeof r.score==='number') return Math.round(r.score); }catch(e){}
+  return null;
+}
 function _adminScoreDetail(name){
   var a=((DB.cfg&&DB.cfg.admins)||[]).find(function(x){ return x&&x.name===name; })||{};
   var mst=(typeof calcAdminMeetStats==='function')?calcAdminMeetStats(name):null;
@@ -6647,7 +6658,10 @@ function _adminScoreDetail(name){
   var hasEv=(a.adminEvalTotal!==undefined);
   var base=Math.max(0,Math.min(100,(hasEv?a.adminEvalTotal:0)+adj));
   var total=dst?Math.round(base*0.6+dst.score*0.4):base;
-  return {a:a, mst:mst, tst:tst, ust:ust, dst:dst, adj:adj, hasEv:hasEv, ev:hasEv?a.adminEvalTotal:0, evDate:a.adminEvalDate||'', base:base, total:total};
+  var tsc=_teacherScoreOf(name);
+  var raw=total, gated=false;
+  if(tsc!==null&&tsc<ADMIN_TGATE&&total>tsc){ total=tsc; gated=true; }
+  return {a:a, mst:mst, tst:tst, ust:ust, dst:dst, adj:adj, hasEv:hasEv, ev:hasEv?a.adminEvalTotal:0, evDate:a.adminEvalDate||'', base:base, raw:raw, tsc:tsc, gated:gated, total:total};
 }
 function openAdminRank(){
   if(!(ME&&ME.role==='owner')){ toast('원장 전용 페이지예요','var(--rd)'); return; }
@@ -6662,7 +6676,7 @@ function openAdminRank(){
   var ym=getYearMonth();
   var h='<div class="ov open" id="ov-adminrank" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
     +'<div class="mt2">🏆 관리자 순위 — '+ym.replace('-','년 ')+'월</div>'
-    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">원장님만 보는 화면이에요. <b>종합 = (평가+보정) 60% + 분장표 40%</b> · 같은 점수는 공동 순위입니다.</div>';
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">원장님만 보는 화면이에요. <b>종합 = (평가+보정) 60% + 분장표 40%</b> · 강사 점수가 70점 미만이면 종합이 강사 점수를 넘지 못해요 · 같은 점수는 공동 순위입니다.</div>';
   ds.forEach(function(d){
     var rank=1+ds.filter(function(o){ return o.total>d.total; }).length;
     var medal=rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':rank+'위';
@@ -6681,12 +6695,15 @@ function openAdminRank(){
       +progBar(d.base,{h:5,m:'margin:2px 0'})
       +(d.dst?('<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px"><span>🧭 분장표 — '+d.dst.weeks+'주 · 체크 '+d.dst.ck+'건 중 확인 인정 '+d.dst.ok+'건 <span style="color:var(--t3)">(기대 몫 주 '+d.dst.quota+'단계)</span></span><b style="flex-shrink:0">'+d.dst.score+'점</b></div>'+progBar(d.dst.score,{h:5,m:'margin:2px 0'}))
         :'<div style="margin-top:4px;color:var(--t3)">🧭 분장표 — 이번 달 체크 기록 없음 (종합은 평가·일지 점수 그대로)</div>')
-      +'<div style="margin-top:5px;background:var(--s2);border-radius:8px;padding:5px 9px;font-size:10.5px;color:var(--t2)">'
-      +(d.dst?('종합 = '+d.base+'×0.6 + '+d.dst.score+'×0.4 = <b style="color:var(--pu)">'+d.total+'점</b>'):('종합 = 평가·일지 점수 그대로 <b style="color:var(--pu)">'+d.total+'점</b>'))
+      +(d.tsc!==null?('<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px"><span>👩\u200D🏫 강사로서 — 강사 종합 점수 '+(d.tsc<ADMIN_TGATE?'<b style="color:var(--rd)">⚠ 기준 '+ADMIN_TGATE+'점 미달</b>':'<span style="color:var(--g)">기준 통과 ✓</span>')+'</span><b style="flex-shrink:0;color:'+(d.tsc<ADMIN_TGATE?'var(--rd)':'var(--g)')+'">'+d.tsc+'점</b></div>'+progBar(d.tsc,{h:5,m:'margin:2px 0'}))
+        :'<div style="margin-top:4px;color:var(--t3)">👩\u200D🏫 강사 점수 없음 (관리 전담 — 상한 제외)</div>')
+      +'<div style="margin-top:5px;background:'+(d.gated?'var(--s2)':'var(--s2)')+';border-radius:8px;padding:5px 9px;font-size:10.5px;color:var(--t2)'+(d.gated?';border:1px solid var(--rd)':'')+'">'
+      +(d.dst?('종합 = '+d.base+'×0.6 + '+d.dst.score+'×0.4 = '+d.raw+'점'):('종합 = 평가·일지 점수 '+d.raw+'점'))
+      +(d.gated?(' → <b style="color:var(--rd)">강사 '+d.tsc+'점 상한 적용 = '+d.total+'점</b>'):(' <b style="color:var(--pu)">→ '+d.total+'점</b>'))
       +'</div>'
       +'</div></div>';
   });
-  h+='<div style="font-size:10px;color:var(--t3);line-height:1.6;margin:2px 0 8px">＊ 보정 규칙 — 일지: 작성 12일↑+5 · 8일↑+3 · 4일↑+1 · 0일 -5, 할 일 처리 5건↑+5 · 2건↑+3 · 1건+1 / 회의: 기한 내 90%↑+10 ~ 30%↓-10, 기한 없는 회의 1건당 -5 / 업그레이드: 제안 +1, 확정 1건 +3 · 2건↑ +5 / 분장표: 확인◎ 인정 체크 ÷ 기대 몫 (주별 평균)</div>'
+  h+='<div style="font-size:10px;color:var(--t3);line-height:1.6;margin:2px 0 8px">＊ 보정 규칙 — 일지: 작성 12일↑+5 · 8일↑+3 · 4일↑+1 · 0일 -5, 할 일 처리 5건↑+5 · 2건↑+3 · 1건+1 / 회의: 기한 내 90%↑+10 ~ 30%↓-10, 기한 없는 회의 1건당 -5 / 업그레이드: 제안 +1, 확정 1건 +3 · 2건↑ +5 / 분장표: 확인◎ 인정 체크 ÷ 기대 몫 (주별 평균) / 강사 상한: 강사 종합 점수 70점 미만이면 관리자 종합 ≤ 강사 점수</div>'
     +'<button class="btn" style="background:var(--pu)" onclick="document.getElementById(\'ov-adminrank\').remove();openAdminEval()">👔 관리자 평가 하러 가기</button>'
     +'<button class="btn ghost" onclick="document.getElementById(\'ov-adminrank\').remove()">닫기</button></div></div>';
   document.body.insertAdjacentHTML('beforeend', h);
