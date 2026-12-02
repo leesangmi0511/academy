@@ -1561,6 +1561,7 @@ function _mergeServerDB(d){
     DB.stickers=_mergeNameMap(DB.stickers, d.stickers, gone);
     DB.wkmiss=_mergeById(DB.wkmiss||[], d.wkmiss, gone);
     DB.tjform=_mergeById(DB.tjform||[], d.tjform, gone);
+    DB.sjform=_mergeById(DB.sjform||[], d.sjform, gone);
     DB.dutyck=_mergeById(DB.dutyck||[], d.dutyck, gone);
     (function(){ if(!Array.isArray(DB.notices)) DB.notices=[];
       var nL=DB.notices, nS=(d.notices||[]); var nmap={}; nL.forEach(function(x){ if(x&&x.id) nmap[x.id]=x; });
@@ -1609,7 +1610,7 @@ function _mergeServerDB(d){
 function _dbPayload(nchunks, ver){
   return {cfg: DB.cfg, subj: DB.subj, stu: DB.stu, evalHistory: DB.evalHistory||{}, typeBank: [],
     withdrawn: DB.withdrawn||[], tlj: DB.tlj||{}, myTodos: DB.myTodos||{}, upg: DB.upg||{},
-    manuals: DB.manuals||{}, tchChanges: DB.tchChanges||[], gone: DB.gone||[], wkplan: DB.wkplan||{}, cal: DB.cal||[], notices: DB.notices||[], stickers: DB.stickers||{}, wkmiss: DB.wkmiss||[], tjform: DB.tjform||[], dutyck: DB.dutyck||[],
+    manuals: DB.manuals||{}, tchChanges: DB.tchChanges||[], gone: DB.gone||[], wkplan: DB.wkplan||{}, cal: DB.cal||[], notices: DB.notices||[], stickers: DB.stickers||{}, wkmiss: DB.wkmiss||[], tjform: DB.tjform||[], sjform: DB.sjform||[], dutyck: DB.dutyck||[],
     tbChunks: nchunks, tbVer: ver, tbCount: (_tbReady ? (DB.typeBank||[]).length : (_srvTbMeta.cnt||0))};
 }
 function saveAll() {
@@ -1637,6 +1638,7 @@ function saveAll() {
     try{ localStorage.setItem('ac_stickers', JSON.stringify(DB.stickers||{})); }catch(_e){}
     try{ localStorage.setItem('ac_wkmiss', JSON.stringify(DB.wkmiss||[])); }catch(_e){}
     try{ localStorage.setItem('ac_tjform', JSON.stringify(DB.tjform||[])); }catch(_e){}
+    try{ localStorage.setItem('ac_sjform', JSON.stringify(DB.sjform||[])); }catch(_e){}
     try{ localStorage.setItem('ac_dutyck', JSON.stringify(DB.dutyck||[])); }catch(_e){}
     var _ver = Date.now();
     if(_tbReady){
@@ -2387,6 +2389,7 @@ var PERM_ROLES = [ {k:'staff',label:'행정팀'}, {k:'admin',label:'관리자'},
 var PERM_FEATS = [
   {k:'f_tlj',label:'🧑‍💼 관리자일지'},
   {k:'f_tjform',label:'📑 팀장일지 양식 (전달·실행·확인·면담·보고)'},
+  {k:'f_sjform',label:'📘 실장일지 양식 (지시·확인·실행·면담·보고)'},
   {k:'f_duty',label:'🧭 업무 분장표 (영역별 역할·태그 현황판)'},
   {k:'f_wkplan',label:'🗓 주간 계획'},
   {k:'f_cal',label:'📅 업무 캘린더'},
@@ -2409,7 +2412,7 @@ function canFeat(k){
   if(ME.role==='owner') return true;
   return permAllowed('f_'+k, ME.role);
 }
-var PERM_DEFAULT = { f_tjform:{staff:1,admin:0,teacher:0}, f_duty:{staff:0,admin:0,teacher:0}, home:{staff:1,admin:1,teacher:1}, progress:{staff:1,admin:1,teacher:1}, consult:{staff:1,admin:1,teacher:1}, calendar:{staff:1,admin:1,teacher:1}, tuition:{staff:1,admin:0,teacher:0}, diagnosis:{staff:1,admin:1,teacher:1},
+var PERM_DEFAULT = { f_tjform:{staff:1,admin:0,teacher:0}, f_sjform:{staff:1,admin:0,teacher:0}, f_duty:{staff:0,admin:0,teacher:0}, home:{staff:1,admin:1,teacher:1}, progress:{staff:1,admin:1,teacher:1}, consult:{staff:1,admin:1,teacher:1}, calendar:{staff:1,admin:1,teacher:1}, tuition:{staff:1,admin:0,teacher:0}, diagnosis:{staff:1,admin:1,teacher:1},
   m_gyomu:{staff:0,admin:1,teacher:0}, m_haengjung:{staff:1,admin:0,teacher:0} };
 function permAllowed(tab, role){
   if(role==='owner') return true;   // 원장은 항상 허용
@@ -5009,6 +5012,7 @@ function renderReviewerHome(){
     +'<div style="font-size:15px;font-weight:800;margin-bottom:4px">🔍 '+dEsc(ME.name)+'님 (수습실장 · 일지 검토)</div>'
     +'<div style="font-size:12px;color:var(--t2);line-height:1.7">관리자일지 <b>검토</b>와 <b>본인 일지 작성</b>만 쓸 수 있는 계정이에요. 학생 명단·상담·수납·평가 등 학생 관련 메뉴는 열리지 않아요.</div></div>'
     +'<button class="btn" onclick="openTlj()">🧑\u200D💼 관리자일지 — 검토 · 내 일지 쓰기</button>'
+    +'<button class="btn" onclick="openSjForm()">📘 실장일지 — 작성 · 결재</button>'
     +'<button class="btn ghost" style="border-color:var(--g);color:var(--g)" onclick="openWkPlan()">🗓 주간 계획 — 검토 · 내 계획</button>'
     +'<button class="btn ghost" style="border-color:var(--am);color:var(--am)" onclick="openWorkBoard()">📋 업무 현황판 (열람)</button>'
     +'<button class="btn ghost" style="border-color:var(--pu);color:var(--pu)" onclick="openDuty()">🧭 업무 분장표</button>'
@@ -7787,6 +7791,297 @@ function dutyTgl(item,si){
   if(cur){ _markGone(cur.id); DB.dutyck=_dutyCk().filter(function(e){ return e.id!==cur.id; }); }
   else _dutyCk().push({id:'dk'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), wk:wk, item:item, si:si, by:ME.name, date:today(), ts:Date.now()});
   saveAll(); _renderDuty();
+}
+// ═══ 📘 실장일지 양식 (지시·확인·실행·면담·보고 / 원장단·수습실장 기본 · 권한 관리로 확대) ═══
+var SJF_APPR=[['sj','실장'],['isa','이사'],['wj','원장']];
+function sjfCan(){
+  if(!ME) return false;
+  if(ME.role==='owner'||ME.role==='reviewer') return true;
+  if(ME.role==='staff'||ME.role==='admin'||ME.role==='teacher') return canFeat('sjform');
+  return false;
+}
+function _sjfList(){ if(!Array.isArray(DB.sjform)) DB.sjform=[]; return DB.sjform; }
+function openSjForm(){
+  if(!sjfCan()){ toast('실장일지 권한이 없어요 — 원장님이 [권한 관리]에서 열 수 있어요','var(--rd)'); return; }
+  _renderSjfList();
+}
+function _renderSjfList(){
+  var ex=document.getElementById('ov-sjform'); if(ex) ex.remove();
+  var list=_sjfList().slice().sort(function(a,b){ return (b.date||'').localeCompare(a.date||'') || (b.ts||0)-(a.ts||0); });
+  var h='<div class="ov open" id="ov-sjform" onclick="if(event.target===this)this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">📘 실장일지</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;line-height:1.6">지시▼ → 확인◎ → 실행▲ → 면담■ → 보고▲ 순서의 공식 실장일지입니다. 기한·완료 기준이 없는 지시는 내리지 않습니다.</div>'
+    +'<button class="btn" style="margin-bottom:10px" onclick="sjfNew()">➕ 새 실장일지 작성</button>'
+    +'<div style="background:var(--s1);border:1px solid var(--s3);border-radius:var(--r);margin-bottom:12px;max-height:340px;overflow:auto">';
+  if(!list.length) h+='<div style="padding:18px;text-align:center;color:var(--t3);font-size:12.5px">작성된 실장일지가 없어요</div>';
+  else list.slice(0,60).forEach(function(e){
+    var ap=0; SJF_APPR.forEach(function(a){ if(e.appr&&e.appr[a[0]]) ap++; });
+    h+='<div onclick="sjfView(\''+e.id+'\')" style="padding:10px;border-bottom:1px solid var(--s2);cursor:pointer">'
+      +'<div style="font-size:12.5px;font-weight:700">'+dEsc(e.date||'')+' · '+dEsc(e.name||'')+'</div>'
+      +'<div style="font-size:10.5px;color:var(--t3);margin-top:1px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · 결재 <b style="color:'+(ap===3?'var(--g)':'var(--am)')+'">'+ap+'/3</b>'
+      +(e.ji&&e.ji.length?' · 지시 '+e.ji.length+'건':'')+(e.ex&&e.ex.length?' · 실행 '+e.ex.length+'건':'')+'</div></div>';
+  });
+  h+='</div><button class="btn ghost" onclick="document.getElementById(\'ov-sjform\').remove()">닫기</button></div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+}
+// ── 작성/수정 ──
+function sjfNew(){
+  if(!sjfCan()) return;
+  window._sjf={id:'', date:_tljDay(), campus:'', name:ME.name, pos:'교무실장',
+    ji:[{text:'',tm:'',due:'',crit:'',prog:''}],
+    chk:TJF_DEPTS.map(function(d){ return {dept:d,tlj:0,obey:'',prog:'',wkp:0,match:'',fb:''}; }),
+    ex:[{text:'',who:'팀장',due:'',prog:'',mins:''}],
+    md:[{t:'',kind:'제도 면담',note:'',next:''}],
+    rpt:[{text:'',ord:'',no:''}],
+    learn:['','',''], tm2:['','',''], obf:''};
+  _renderSjfEdit();
+}
+function sjfEdit(id){
+  var e=_sjfList().find(function(x){ return x.id===id; }); if(!e) return;
+  if(!(ME && (ME.role==='owner' || e.name===ME.name))){ toast('작성자와 원장만 수정할 수 있어요','var(--rd)'); return; }
+  window._sjf=JSON.parse(JSON.stringify(e));
+  var f=window._sjf;
+  if(!f.ji||!f.ji.length) f.ji=[{text:'',tm:'',due:'',crit:'',prog:''}];
+  if(!f.chk||!f.chk.length) f.chk=TJF_DEPTS.map(function(d){ return {dept:d,tlj:0,obey:'',prog:'',wkp:0,match:'',fb:''}; });
+  if(!f.ex||!f.ex.length) f.ex=[{text:'',who:'팀장',due:'',prog:'',mins:''}];
+  if(!f.md||!f.md.length) f.md=[{t:'',kind:'제도 면담',note:'',next:''}];
+  if(!f.rpt||!f.rpt.length) f.rpt=[{text:'',ord:'',no:''}];
+  if(!f.learn) f.learn=['','',''];
+  if(!f.tm2) f.tm2=['','',''];
+  var v=document.getElementById('ov-sjfview'); if(v) v.remove();
+  _renderSjfEdit();
+}
+function _renderSjfEdit(){
+  var f=window._sjf; if(!f) return;
+  var ex=document.getElementById('ov-sjfedit'); if(ex) ex.remove();
+  var h='<div class="ov open" id="ov-sjfedit" style="display:flex;z-index:1100"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">📘 실장일지 '+(f.id?'수정':'작성')+'</div>'
+    +'<div style="display:flex;gap:6px"><div style="flex:1"><label class="fl">날짜</label><input class="fi" type="date" id="sjf-date" value="'+dEsc(f.date||'')+'"></div>'
+    +'<div style="flex:1"><label class="fl">캠퍼스</label><select class="fs" id="sjf-campus"><option value="">선택</option>'+TJF_CAMPUS.map(function(d){ return '<option'+(f.campus===d?' selected':'')+'>'+d+'</option>'; }).join('')+'</select></div></div>'
+    +'<div style="font-size:10px;color:var(--t3);margin:-4px 0 4px">작성: 교무실장 '+dEsc(f.name||'')+' · 주차 자동 기록</div>'
+    // 지시
+    +_tjfSecLbl('🔻','[지시▼] 팀장에게 내린 지시','기한·완료 기준이 없는 지시는 내리지 않는다')
+    +'<div id="sjf-ji"></div>'
+    +'<button onclick="sjfRowAdd(\'ji\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--rd);background:none;color:var(--rd);font-size:11.5px;font-weight:700;cursor:pointer">+ 지시 추가</button>'
+    // 확인
+    +_tjfSecLbl('🔎','[확인◎] 팀장 일지·조치 확인','월요일은 주간계획 23:59 제출 여부 점검 포함')
+    +'<div id="sjf-chk"></div>'
+    // 실행
+    +_tjfSecLbl('✅','[실행▲] 한 일','')
+    +'<div id="sjf-ex"></div>'
+    +'<button onclick="sjfRowAdd(\'ex\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--g);background:none;color:var(--g);font-size:11.5px;font-weight:700;cursor:pointer">+ 한 일 추가</button>'
+    // 면담
+    +_tjfSecLbl('💬','[면담■] 면담','제도 면담 체크 메모 · 육성 면담 월 1회')
+    +'<div id="sjf-md"></div>'
+    +'<button onclick="sjfRowAdd(\'md\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--pu);background:none;color:var(--pu);font-size:11.5px;font-weight:700;cursor:pointer">+ 면담 추가</button>'
+    // 보고
+    +_tjfSecLbl('🗣','[보고▲] 원장 보고','원장 지시를 받으면 [지시] 번호로 연결')
+    +'<div id="sjf-rpt"></div>'
+    +'<button onclick="sjfRowAdd(\'rpt\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--acc);background:none;color:var(--acc);font-size:11.5px;font-weight:700;cursor:pointer">+ 보고 추가</button>'
+    // 배운 것 / 내일 할 일
+    +_tjfSecLbl('📝','배운 것·질문 / 내일 할 일','수습 기간에는 꼭 함께 기재')
+    +[0,1,2].map(function(i){ return '<input class="fi" id="sjf-l'+i+'" value="'+dEsc(f.learn[i]||'')+'" placeholder="배운 것·질문 '+(i+1)+'">'; }).join('')
+    +[0,1,2].map(function(i){ return '<input class="fi" id="sjf-t'+i+'" value="'+dEsc(f.tm2[i]||'')+'" placeholder="내일 할 일 '+(i+1)+'">'; }).join('')
+    +'<label class="fl">원장 피드백 (원장단 기재)</label><textarea class="fi" id="sjf-obf" rows="2" placeholder="(선택)">'+dEsc(f.obf||'')+'</textarea>'
+    +'<button class="btn" onclick="sjfSave()">💾 저장</button>'
+    +'<button class="btn ghost" onclick="document.getElementById(\'ov-sjfedit\').remove()">취소</button>'
+    +'</div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+  _sjfRenderRows();
+}
+function _sjfRenderRows(){
+  var f=window._sjf; if(!f) return;
+  var je=document.getElementById('sjf-ji');
+  if(je) je.innerHTML=f.ji.map(function(r,i){
+    return '<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:8px 9px;margin-bottom:6px">'
+      +'<div style="display:flex;gap:5px;align-items:center"><span style="font-size:11px;font-weight:800;color:var(--rd)">지-'+('0'+(i+1)).slice(-2)+'</span>'
+      +'<input class="fi sji-text" data-i="'+i+'" value="'+dEsc(r.text||'')+'" placeholder="지시 내용" style="flex:1;margin:0;font-size:12px">'
+      +(f.ji.length>1?'<button onclick="sjfRowRm(\'ji\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')+'</div>'
+      +'<div style="display:flex;gap:5px;margin-top:5px">'
+      +'<input class="fi sji-tm" data-i="'+i+'" value="'+dEsc(r.tm||'')+'" placeholder="담당 팀장" style="flex:1;margin:0;font-size:11px">'
+      +'<input class="fi sji-due" data-i="'+i+'" value="'+dEsc(r.due||'')+'" placeholder="기한" style="flex:1;margin:0;font-size:11px">'
+      +'<input class="fi sji-prog" data-i="'+i+'" value="'+dEsc(r.prog||'')+'" placeholder="진행%" style="flex:0.8;margin:0;font-size:11px" inputmode="numeric"></div>'
+      +'<input class="fi sji-crit" data-i="'+i+'" value="'+dEsc(r.crit||'')+'" placeholder="완료 기준" style="margin:5px 0 0;font-size:11px">'
+      +'</div>';
+  }).join('');
+  var ce=document.getElementById('sjf-chk');
+  if(ce) ce.innerHTML=f.chk.map(function(r,i){
+    return '<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:8px 9px;margin-bottom:6px">'
+      +'<div style="display:flex;gap:10px;align-items:center;font-size:11px;font-weight:600">'
+      +'<b style="font-size:12px;color:var(--acc)">'+dEsc(r.dept||'')+'</b>'
+      +'<label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="sjc-tlj" data-i="'+i+'"'+(r.tlj?' checked':'')+' style="width:16px;height:16px;accent-color:var(--g)">일지 작성</label>'
+      +'<label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" class="sjc-wkp" data-i="'+i+'"'+(r.wkp?' checked':'')+' style="width:16px;height:16px;accent-color:var(--am)">주간계획 제출</label></div>'
+      +'<div style="display:flex;gap:5px;margin-top:5px">'
+      +'<input class="fi sjc-obey" data-i="'+i+'" value="'+dEsc(r.obey||'')+'" placeholder="지시 이행 (전달 5단계)" style="flex:1.5;margin:0;font-size:11px">'
+      +'<input class="fi sjc-prog" data-i="'+i+'" value="'+dEsc(r.prog||'')+'" placeholder="조치 진행률%" style="flex:1;margin:0;font-size:11px" inputmode="numeric">'
+      +'<input class="fi sjc-match" data-i="'+i+'" value="'+dEsc(r.match||'')+'" placeholder="일치율%" style="flex:0.8;margin:0;font-size:11px" inputmode="numeric"></div>'
+      +'<input class="fi sjc-fb" data-i="'+i+'" value="'+dEsc(r.fb||'')+'" placeholder="피드백" style="margin:5px 0 0;font-size:11px">'
+      +'</div>';
+  }).join('');
+  var ee=document.getElementById('sjf-ex');
+  if(ee) ee.innerHTML=f.ex.map(function(r,i){
+    return '<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:8px 9px;margin-bottom:6px">'
+      +'<div style="display:flex;gap:5px;align-items:center">'
+      +'<input class="fi sje-text" data-i="'+i+'" value="'+dEsc(r.text||'')+'" placeholder="업무 (조치 번호)" style="flex:1;margin:0;font-size:12px">'
+      +(f.ex.length>1?'<button onclick="sjfRowRm(\'ex\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')+'</div>'
+      +'<div style="display:flex;gap:5px;margin-top:5px">'
+      +'<select class="fs sje-who" data-i="'+i+'" style="flex:1;margin:0;padding:6px 4px;font-size:11px">'+['팀장','강사'].map(function(o){ return '<option'+(r.who===o?' selected':'')+'>'+o+'</option>'; }).join('')+'</select>'
+      +'<input class="fi sje-due" data-i="'+i+'" value="'+dEsc(r.due||'')+'" placeholder="기한" style="flex:1;margin:0;font-size:11px">'
+      +'<input class="fi sje-prog" data-i="'+i+'" value="'+dEsc(r.prog||'')+'" placeholder="진행%" style="flex:0.9;margin:0;font-size:11px" inputmode="numeric">'
+      +'<input class="fi sje-mins" data-i="'+i+'" value="'+dEsc(r.mins||'')+'" placeholder="분" style="flex:0.8;margin:0;font-size:11px" inputmode="numeric"></div>'
+      +'</div>';
+  }).join('');
+  var me=document.getElementById('sjf-md');
+  if(me) me.innerHTML=f.md.map(function(r,i){
+    return '<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:8px 9px;margin-bottom:6px">'
+      +'<div style="display:flex;gap:5px">'
+      +'<input class="fi sjm-t" data-i="'+i+'" value="'+dEsc(r.t||'')+'" placeholder="대상" style="flex:1;margin:0;font-size:11.5px">'
+      +'<select class="fs sjm-kind" data-i="'+i+'" style="flex:1;margin:0;padding:6px 4px;font-size:11px">'+['제도 면담','육성 면담'].map(function(o){ return '<option'+(r.kind===o?' selected':'')+'>'+o+'</option>'; }).join('')+'</select>'
+      +(f.md.length>1?'<button onclick="sjfRowRm(\'md\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')+'</div>'
+      +'<input class="fi sjm-note" data-i="'+i+'" value="'+dEsc(r.note||'')+'" placeholder="내용 정리" style="margin:5px 0 0;font-size:11.5px">'
+      +'<input class="fi sjm-next" data-i="'+i+'" value="'+dEsc(r.next||'')+'" placeholder="다음 조치" style="margin:5px 0 0;font-size:11.5px">'
+      +'</div>';
+  }).join('');
+  var re=document.getElementById('sjf-rpt');
+  if(re) re.innerHTML=f.rpt.map(function(r,i){
+    return '<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:8px 9px;margin-bottom:6px">'
+      +'<div style="display:flex;gap:5px;align-items:center">'
+      +'<input class="fi sjr-text" data-i="'+i+'" value="'+dEsc(r.text||'')+'" placeholder="보고 내용" style="flex:1;margin:0;font-size:12px">'
+      +(f.rpt.length>1?'<button onclick="sjfRowRm(\'rpt\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')+'</div>'
+      +'<div style="display:flex;gap:5px;margin-top:5px">'
+      +'<input class="fi sjr-ord" data-i="'+i+'" value="'+dEsc(r.ord||'')+'" placeholder="원장 지시" style="flex:1.5;margin:0;font-size:11px">'
+      +'<input class="fi sjr-no" data-i="'+i+'" value="'+dEsc(r.no||'')+'" placeholder="→ 지시번호 (예: 지-01)" style="flex:1;margin:0;font-size:11px"></div>'
+      +'</div>';
+  }).join('');
+}
+function _sjfSync(){
+  var f=window._sjf; if(!f) return;
+  f.date=(document.getElementById('sjf-date')||{}).value||f.date;
+  f.campus=(document.getElementById('sjf-campus')||{}).value||'';
+  ['text','tm','due','crit','prog'].forEach(function(k){ document.querySelectorAll('.sji-'+k).forEach(function(el){ var r=f.ji[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
+  ['obey','prog','match','fb'].forEach(function(k){ document.querySelectorAll('.sjc-'+k).forEach(function(el){ var r=f.chk[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
+  ['tlj','wkp'].forEach(function(k){ document.querySelectorAll('.sjc-'+k).forEach(function(el){ var r=f.chk[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.checked?1:0; }); });
+  ['text','who','due','prog','mins'].forEach(function(k){ document.querySelectorAll('.sje-'+k).forEach(function(el){ var r=f.ex[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
+  ['t','kind','note','next'].forEach(function(k){ document.querySelectorAll('.sjm-'+k).forEach(function(el){ var r=f.md[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
+  ['text','ord','no'].forEach(function(k){ document.querySelectorAll('.sjr-'+k).forEach(function(el){ var r=f.rpt[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
+  f.learn=[0,1,2].map(function(i){ return (document.getElementById('sjf-l'+i)||{}).value||''; });
+  f.tm2=[0,1,2].map(function(i){ return (document.getElementById('sjf-t'+i)||{}).value||''; });
+  f.obf=(document.getElementById('sjf-obf')||{}).value||'';
+}
+function sjfRowAdd(kind){
+  _sjfSync();
+  var f=window._sjf;
+  if(kind==='ji') f.ji.push({text:'',tm:'',due:'',crit:'',prog:''});
+  if(kind==='ex') f.ex.push({text:'',who:'팀장',due:'',prog:'',mins:''});
+  if(kind==='md') f.md.push({t:'',kind:'제도 면담',note:'',next:''});
+  if(kind==='rpt') f.rpt.push({text:'',ord:'',no:''});
+  _sjfRenderRows();
+}
+function sjfRowRm(kind,i){ _sjfSync(); var f=window._sjf; if(f[kind] && f[kind].length>1) f[kind].splice(i,1); _sjfRenderRows(); }
+function sjfSave(){
+  if(!sjfCan()) return;
+  _sjfSync();
+  var f=window._sjf; if(!f) return;
+  f.ji=f.ji.filter(function(r){ return (r.text||'').trim(); });
+  var noDue=f.ji.filter(function(r){ return !(r.due||'').trim()||!(r.crit||'').trim(); });
+  if(noDue.length){ toast('기한·완료 기준이 없는 지시는 내리지 않아요 — 지시마다 기한과 완료 기준을 적어주세요','var(--rd)'); return; }
+  f.ex=f.ex.filter(function(r){ return (r.text||'').trim(); });
+  f.md=f.md.filter(function(r){ return (r.t||'').trim()||(r.note||'').trim(); });
+  f.rpt=f.rpt.filter(function(r){ return (r.text||'').trim()||(r.ord||'').trim(); });
+  var chkAny=f.chk.some(function(r){ return r.tlj||r.wkp||(r.obey||'').trim()||(r.prog||'').trim()||(r.match||'').trim()||(r.fb||'').trim(); });
+  var any=f.ji.length||f.ex.length||f.md.length||f.rpt.length||chkAny||f.learn.join('')||f.tm2.join('')||(f.obf||'').trim();
+  if(!any){ toast('내용을 한 가지 이상 적어주세요','var(--rd)'); return; }
+  f.week=_tjfWeekLabel(f.date);
+  var list=_sjfList();
+  if(f.id){
+    var i=list.findIndex(function(x){ return x.id===f.id; });
+    if(i>=0){ f.appr=list[i].appr||{}; f.ts=Date.now(); list[i]=JSON.parse(JSON.stringify(f)); }
+  } else {
+    f.id='sjf'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    f.appr={}; f.ts=Date.now(); f.by=ME.name;
+    list.push(JSON.parse(JSON.stringify(f)));
+  }
+  try{ logChange('실장일지 '+(f.id?'저장':'작성'), ME.name+' '+f.date); }catch(e){}
+  saveAll();
+  var m=document.getElementById('ov-sjfedit'); if(m) m.remove();
+  window._sjf=null;
+  _renderSjfList();
+  toast('📘 실장일지가 저장됐어요 ✓','var(--g)');
+}
+// ── 보기 + 결재 ──
+function sjfView(id){
+  var e=_sjfList().find(function(x){ return x.id===id; }); if(!e) return;
+  if(!sjfCan()) return;
+  var ex=document.getElementById('ov-sjfview'); if(ex) ex.remove();
+  function box(t){ return '<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:9px 11px;margin-bottom:6px;font-size:12px;line-height:1.6;white-space:pre-wrap">'+t+'</div>'; }
+  var h='<div class="ov open" id="ov-sjfview" onclick="if(event.target===this)this.remove()" style="display:flex;z-index:1080"><div class="modal" style="max-height:90vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">📘 실장일지 — '+dEsc(e.date||'')+'</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:8px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · 교무실장 '+dEsc(e.name||'')+'</div>'
+    +'<div style="display:flex;gap:6px;margin-bottom:12px">'
+    +SJF_APPR.map(function(a){
+      var st=e.appr&&e.appr[a[0]];
+      var can=st?false:(a[0]==='wj'?(ME.role==='owner'):(a[0]==='sj'?sjfCan():isOwnerLevel()));
+      return '<div style="flex:1;text-align:center;border:1px solid '+(st?'var(--g)':'var(--s3)')+';border-radius:9px;padding:6px 2px;background:var(--s1)">'
+        +'<div style="font-size:9.5px;color:var(--t3);font-weight:700">'+a[1]+'</div>'
+        +(st?'<div style="font-size:10px;font-weight:800;color:var(--g)">✓ '+dEsc(st.by||'')+'<br><span style="font-weight:400;color:var(--t3)">'+dEsc((st.date||'').slice(5))+'</span></div>'
+          :(can?'<button onclick="sjfAppr(\''+e.id+'\',\''+a[0]+'\')" style="font-size:10px;font-weight:700;background:var(--acc);color:#fff;border:none;border-radius:6px;padding:3px 8px;cursor:pointer;margin-top:2px">확인</button>':'<div style="font-size:10px;color:var(--t3)">대기</div>'))
+        +'</div>';
+    }).join('')+'</div>';
+  if(e.ji&&e.ji.length){ h+=_tjfSecLbl('🔻','[지시▼] 팀장에게 내린 지시','');
+    e.ji.forEach(function(r,i){ h+=box('<b style="color:var(--rd)">지-'+('0'+(i+1)).slice(-2)+'</b> <b>'+dEsc(r.text||'')+'</b>'
+      +'<br><span style="font-size:11px;color:var(--t2)">'+(r.tm?'담당: '+dEsc(r.tm)+' · ':'')+(r.due?'기한: '+dEsc(r.due)+' · ':'')+(r.prog?'진행 '+dEsc(r.prog)+'%':'')+'</span>'
+      +(r.crit?'<br><span style="font-size:11px;color:var(--t2)">완료 기준: '+dEsc(r.crit)+'</span>':'')); }); }
+  var ckAny=(e.chk||[]).some(function(r){ return r.tlj||r.wkp||(r.obey||'').trim()||(r.prog||'').trim()||(r.match||'').trim()||(r.fb||'').trim(); });
+  if(ckAny){ h+=_tjfSecLbl('🔎','[확인◎] 팀장 일지·조치 확인','');
+    (e.chk||[]).forEach(function(r){ h+=box('<b>'+dEsc(r.dept||'')+'</b> · '
+      +'<span style="font-size:10.5px;font-weight:700;color:'+(r.tlj?'var(--g)':'var(--rd)')+'">'+(r.tlj?'✓ 일지 작성':'⬜ 일지 작성')+'</span> · '
+      +'<span style="font-size:10.5px;font-weight:700;color:'+(r.wkp?'var(--am)':'var(--t3)')+'">'+(r.wkp?'✓ 주간계획 제출':'⬜ 주간계획 제출')+'</span>'
+      +(r.obey?'<br><span style="font-size:11px;color:var(--t2)">지시 이행: '+dEsc(r.obey)+'</span>':'')
+      +((r.prog||r.match)?'<br><span style="font-size:11px;color:var(--t2)">'+(r.prog?'조치 진행률 '+dEsc(r.prog)+'%':'')+(r.prog&&r.match?' · ':'')+(r.match?'주간계획 일치율 '+dEsc(r.match)+'%':'')+'</span>':'')
+      +(r.fb?'<br><span style="font-size:11px;color:var(--pu)">피드백: '+dEsc(r.fb)+'</span>':'')); }); }
+  if(e.ex&&e.ex.length){ h+=_tjfSecLbl('✅','[실행▲] 한 일','');
+    e.ex.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.prog?' · 진행 '+dEsc(r.prog)+'%':'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'); }); }
+  if(e.md&&e.md.length){ h+=_tjfSecLbl('💬','[면담■] 면담','');
+    e.md.forEach(function(r){ h+=box('<b>'+dEsc(r.t||'')+'</b>'+(r.kind?' <span style="font-size:10px;background:var(--s2);border-radius:5px;padding:1px 6px">'+dEsc(r.kind)+'</span>':'')
+      +(r.note?'<br>내용: '+dEsc(r.note):'')+(r.next?'<br>다음 조치: '+dEsc(r.next):'')); }); }
+  if(e.rpt&&e.rpt.length){ h+=_tjfSecLbl('🗣','[보고▲] 원장 보고','');
+    e.rpt.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b>'+(r.ord?'<br><span style="font-size:11px;color:var(--t2)">원장 지시: '+dEsc(r.ord)+'</span>':'')+(r.no?'<br><span style="font-size:11px;font-weight:700;color:var(--rd)">→ '+dEsc(r.no)+'</span>':'')); }); }
+  var lrn=(e.learn||[]).filter(Boolean), tmw=(e.tm2||[]).filter(Boolean);
+  if(lrn.length||tmw.length){
+    h+=_tjfSecLbl('📝','배운 것·질문 / 내일 할 일','');
+    if(lrn.length) h+=box('<b>배운 것·질문</b><br>'+lrn.map(function(x,i){ return (i+1)+') '+dEsc(x); }).join('<br>'));
+    if(tmw.length) h+=box('<b>내일 할 일</b><br>'+tmw.map(function(x,i){ return (i+1)+') '+dEsc(x); }).join('<br>'));
+  }
+  if((e.obf||'').trim()) h+=box('<b style="color:var(--pu)">원장 피드백</b><br>'+dEsc(e.obf));
+  h+='<div style="display:flex;gap:8px;margin-top:12px">'
+    +((ME.role==='owner'||e.name===ME.name)?'<button class="btn" style="flex:1" onclick="sjfEdit(\''+e.id+'\')">✏️ 수정</button>':'')
+    +(ME.role==='owner'?'<button class="btn ghost" style="flex:1;color:var(--rd);border-color:var(--rd)" onclick="sjfDel(\''+e.id+'\')">🗑 삭제</button>':'')
+    +'<button class="btn ghost" style="flex:1" onclick="document.getElementById(\'ov-sjfview\').remove()">닫기</button></div>'
+    +'</div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+}
+function sjfAppr(id,slot){
+  var e=_sjfList().find(function(x){ return x.id===id; }); if(!e) return;
+  var ok=(slot==='wj')?(ME&&ME.role==='owner'):(slot==='sj'?sjfCan():isOwnerLevel());
+  if(!ok){ toast('이 결재는 권한이 없어요','var(--rd)'); return; }
+  if(!e.appr) e.appr={};
+  if(e.appr[slot]) return;
+  e.appr[slot]={by:ME.name, date:today()};
+  try{ logChange('실장일지 결재', ME.name+' — '+({sj:'실장',isa:'이사',wj:'원장'})[slot]+' ('+e.date+' '+e.name+')'); }catch(err){}
+  saveAll();
+  var v=document.getElementById('ov-sjfview'); if(v) v.remove();
+  sjfView(id); _renderSjfList();
+  toast('결재 확인이 기록됐어요 ✓','var(--g)');
+}
+function sjfDel(id){
+  if(!(ME&&ME.role==='owner')) return;
+  if(!confirm('이 실장일지를 삭제할까요?')) return;
+  var list=_sjfList(); var i=list.findIndex(function(x){ return x.id===id; }); if(i<0) return;
+  _markGone(id); list.splice(i,1);
+  try{ logChange('실장일지 삭제', ''); }catch(e){}
+  saveAll();
+  var v=document.getElementById('ov-sjfview'); if(v) v.remove();
+  _renderSjfList(); toast('삭제됐어요','var(--rd)');
 }
 // ═══ 📑 팀장일지 양식 (전달·실행·확인·면담·보고 / 원장단 기본 · 권한 관리로 확대) ═══
 var TJF_DEPTS=['유초등','중등','고등'];
@@ -11571,6 +11866,7 @@ function renderAdminHome() {
          if(canFeat('cal')) bs+='<button onclick="openWorkCal()" style="flex:1;font-size:12px;color:var(--acc);background:var(--s1);border:1.5px solid var(--acc);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📅 캘린더</button>';
          bs+='<button onclick="openSearch()" style="flex:1;font-size:12px;color:var(--te);background:var(--s1);border:1.5px solid var(--s3);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🔍 검색</button>';
          if(tjfCan()) bs+='<button onclick="openTjForm()" style="flex:1;font-size:12px;color:var(--rd);background:var(--s1);border:1.5px solid var(--rd);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📑 팀장일지 양식</button>';
+         if(sjfCan()) bs+='<button onclick="openSjForm()" style="flex:1;font-size:12px;color:var(--rd);background:var(--s1);border:1.5px solid var(--rd);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">📘 실장일지</button>';
          if(dutyCan()) bs+='<button onclick="openDuty()" style="flex:1;font-size:12px;color:var(--pu);background:var(--s1);border:1.5px solid var(--pu);border-radius:var(--rs);padding:8px;cursor:pointer;font-weight:600">🧭 업무 분장표</button>';
          return bs?'<div style="display:flex;gap:8px;margin-bottom:10px">'+bs+'</div>':''; })()
      + (function(){
@@ -14720,7 +15016,7 @@ _loadFirebase().then(function() {
     if(d&&d.cfg){
       DB.cfg=d.cfg;
       try{ if(DB.cfg.secureMode) localStorage.setItem('ac_secure','1'); }catch(_e){}if(!DB.cfg.admins)DB.cfg.admins=[];if(!DB.cfg.staff)DB.cfg.staff=[];DB.subj=d.subj||[];DB.stu=d.stu||[];DB.evalHistory=d.evalHistory||{};DB.typeBank=d.typeBank||[];DB.withdrawn=d.withdrawn||[];
-      DB.tlj=d.tlj||{}; DB.myTodos=d.myTodos||{}; DB.upg=d.upg||{}; DB.tchChanges=d.tchChanges||[]; DB.gone=d.gone||[]; DB.wkplan=d.wkplan||{}; DB.cal=d.cal||[]; DB.notices=d.notices||[]; DB.stickers=d.stickers||{}; DB.wkmiss=d.wkmiss||[]; DB.tjform=d.tjform||[]; DB.dutyck=d.dutyck||[];
+      DB.tlj=d.tlj||{}; DB.myTodos=d.myTodos||{}; DB.upg=d.upg||{}; DB.tchChanges=d.tchChanges||[]; DB.gone=d.gone||[]; DB.wkplan=d.wkplan||{}; DB.cal=d.cal||[]; DB.notices=d.notices||[]; DB.stickers=d.stickers||{}; DB.wkmiss=d.wkmiss||[]; DB.tjform=d.tjform||[]; DB.sjform=d.sjform||[]; DB.dutyck=d.dutyck||[];
       if(d.manuals) DB.manuals=d.manuals;
       setFbSt('● Firebase 연결됨 — 30초마다 동기화','var(--g)');
     } else {
@@ -14742,6 +15038,7 @@ _loadFirebase().then(function() {
       try{ DB.stickers=JSON.parse(localStorage.getItem('ac_stickers')||'{}'); }catch(_e){ DB.stickers={}; }
       try{ DB.wkmiss=JSON.parse(localStorage.getItem('ac_wkmiss')||'[]'); }catch(_e){ DB.wkmiss=[]; }
       try{ DB.tjform=JSON.parse(localStorage.getItem('ac_tjform')||'[]'); }catch(_e){ DB.tjform=[]; }
+      try{ DB.sjform=JSON.parse(localStorage.getItem('ac_sjform')||'[]'); }catch(_e){ DB.sjform=[]; }
       try{ DB.dutyck=JSON.parse(localStorage.getItem('ac_dutyck')||'[]'); }catch(_e){ DB.dutyck=[]; }
       // 오프라인: 기기 백업(IndexedDB)이 더 크면 그걸로 복구 후 저장 허용
       _idbGet('tb', function(idb){ if(idb && idb.items && idb.items.length > (DB.typeBank||[]).length){ DB.typeBank = idb.items; } _tbReady = true; if(curTab==='diagnosis'){ try{renderDiagnosis();}catch(_e){} } });
@@ -14804,7 +15101,7 @@ _loadFirebase().then(function() {
       if (_saveDirty || _saveFailed || Date.now() - _lastLocalSave < 15000) return;
       DB.cfg=d2.cfg||DB.cfg; if(!DB.cfg.admins)DB.cfg.admins=[];
       try{ if(DB.cfg.secureMode) localStorage.setItem('ac_secure','1'); }catch(_e){} if(!DB.cfg.staff)DB.cfg.staff=[]; DB.subj=d2.subj||DB.subj; DB.stu=d2.stu||DB.stu; DB.evalHistory=d2.evalHistory||DB.evalHistory; DB.withdrawn=d2.withdrawn||DB.withdrawn;
-      DB.tlj=d2.tlj||DB.tlj; DB.myTodos=d2.myTodos||DB.myTodos; DB.upg=d2.upg||DB.upg; DB.tchChanges=d2.tchChanges||DB.tchChanges; DB.gone=d2.gone||DB.gone; DB.wkplan=d2.wkplan||DB.wkplan; DB.cal=d2.cal||DB.cal; DB.notices=d2.notices||DB.notices; DB.stickers=d2.stickers||DB.stickers; DB.wkmiss=d2.wkmiss||DB.wkmiss; DB.tjform=d2.tjform||DB.tjform; DB.dutyck=d2.dutyck||DB.dutyck;
+      DB.tlj=d2.tlj||DB.tlj; DB.myTodos=d2.myTodos||DB.myTodos; DB.upg=d2.upg||DB.upg; DB.tchChanges=d2.tchChanges||DB.tchChanges; DB.gone=d2.gone||DB.gone; DB.wkplan=d2.wkplan||DB.wkplan; DB.cal=d2.cal||DB.cal; DB.notices=d2.notices||DB.notices; DB.stickers=d2.stickers||DB.stickers; DB.wkmiss=d2.wkmiss||DB.wkmiss; DB.tjform=d2.tjform||DB.tjform; DB.sjform=d2.sjform||DB.sjform; DB.dutyck=d2.dutyck||DB.dutyck;
       if(d2.manuals) DB.manuals=d2.manuals;
       var _pnch=(d2 && d2.tbChunks) ? d2.tbChunks : 0;
       var _pver=(d2 && d2.tbVer) ? d2.tbVer : 0;
