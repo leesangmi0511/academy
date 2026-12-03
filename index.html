@@ -2706,8 +2706,9 @@ function mtLvTgl(el){
   el.style.fontWeight=on?'500':'700';
 }
 function openMeetings(){
-  if(ME && ME.role!=='owner' && !canFeat('meetings')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
-  if(!isAdminLevel()){ toast('관리자 이상만 이용할 수 있어요','var(--rd)'); return; }
+  var isRev=(ME&&ME.role==='reviewer');
+  if(ME && ME.role!=='owner' && !isRev && !canFeat('meetings')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
+  if(!isAdminLevel() && !isRev){ toast('관리자 이상만 이용할 수 있어요','var(--rd)'); return; }
   _renderMeetList(true);
   _FS.get('academy/meetings').then(function(doc){
     var arr=[]; try{ if(doc&&doc.fields&&doc.fields.list){ arr=_FS._fromFS(doc.fields.list)||[]; } }catch(e){}
@@ -5016,6 +5017,8 @@ function renderReviewerHome(){
     +'<button class="btn ghost" style="border-color:var(--g);color:var(--g)" onclick="openWkPlan()">🗓 주간 계획 — 검토 · 내 계획</button>'
     +'<button class="btn ghost" style="border-color:var(--am);color:var(--am)" onclick="openWorkBoard()">📋 업무 현황판 (열람)</button>'
     +'<button class="btn ghost" style="border-color:var(--pu);color:var(--pu)" onclick="openDuty()">🧭 업무 분장표</button>'
+    +'<button class="btn ghost" style="border-color:var(--te);color:var(--te)" onclick="openMeetings()">📝 회의록 — 열람 · 조치 현황</button>'
+    +'<button class="btn ghost" style="border-color:var(--am);color:var(--am)" onclick="openManuals()">📖 업무 매뉴얼 (열람)</button>'
     +'<button class="btn ghost" style="border-color:var(--acc);color:var(--acc)" onclick="openRevTeachers()">👩\u200D🏫 선생님 명단 ('+((DB.cfg&&DB.cfg.teachers)||[]).filter(function(t){ return t&&t.name; }).length+'명)</button>'
     +'<button class="btn ghost" onclick="openMyPw2()">🔑 내 비밀번호 변경</button>';
 }
@@ -9542,8 +9545,9 @@ function manMonthStat(){ // 이번 달 전체 완료 현황 (배지용 · 열람
   return {tot:tot, ok:ok};
 }
 function openManuals(){
-  if(ME && ME.role!=='owner' && !canFeat('manuals')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
-  if(!isAdminLevel()){ toast('관리자 이상만 볼 수 있어요','var(--rd)'); return; }
+  var isRev=(ME&&ME.role==='reviewer');
+  if(ME && ME.role!=='owner' && !isRev && !canFeat('manuals')){ toast('원장님이 이 기능 사용을 제한했어요','var(--rd)'); return; }
+  if(!isAdminLevel() && !isRev){ toast('관리자 이상만 볼 수 있어요','var(--rd)'); return; }
   _manDB();
   if(ME && ME.role!=='owner' && !manCanView(_manTab)){ var _vd=manViewDepts(); if(_vd.length) _manTab=_vd[0].key; }
   var ex=document.getElementById('ov-manuals'); if(ex) ex.remove();
@@ -10384,6 +10388,7 @@ function _manSuggestable(dept){ // 관리자·행정팀은 '수정 의견' 제�
 function manCanView(dept){
   if(!ME) return false;
   if(ME.role==='owner') return true;
+  if(ME.role==='reviewer') return permAllowed('m_'+dept,'admin') || permAllowed('m_'+dept,'staff');
   return permAllowed('m_'+dept, ME.role);
 }
 function manViewDepts(){ return MAN_DEPTS.filter(function(d){ return manCanView(d.key); }); }
