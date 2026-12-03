@@ -8444,7 +8444,7 @@ function _renderSjfEdit(){
     +'<div id="sjf-md"></div>'
     +'<button onclick="sjfRowAdd(\'md\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--pu);background:none;color:var(--pu);font-size:11.5px;font-weight:700;cursor:pointer">+ 면담 추가</button>'
     // 보고
-    +_tjfSecLbl('🗣','[보고▲] 원장 보고','원장 지시를 받으면 [지시] 번호로 연결')
+    +_tjfSecLbl('🗣','[보고▲] 원장 보고','보고 내용을 적으세요 — 지시를 받았을 때만 아래 버튼으로 입력')
     +'<div id="sjf-rpt"></div>'
     +'<button onclick="sjfRowAdd(\'rpt\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--acc);background:none;color:var(--acc);font-size:11.5px;font-weight:700;cursor:pointer">+ 보고 추가</button>'
     // 배운 것 / 내일 할 일
@@ -8519,9 +8519,12 @@ function _sjfRenderRows(){
       +'<div style="display:flex;gap:5px;align-items:center">'
       +'<input class="fi sjr-text" data-i="'+i+'" value="'+dEsc(r.text||'')+'" placeholder="보고 내용" style="flex:1;margin:0;font-size:12px">'
       +(f.rpt.length>1?'<button onclick="sjfRowRm(\'rpt\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')+'</div>'
-      +'<div style="display:flex;gap:5px;margin-top:5px">'
-      +'<input class="fi sjr-ord" data-i="'+i+'" value="'+dEsc(r.ord||'')+'" placeholder="원장 지시" style="flex:1.5;margin:0;font-size:11px">'
-      +'<input class="fi sjr-no" data-i="'+i+'" value="'+dEsc(r.no||'')+'" placeholder="→ 지시번호 (예: 지-01)" style="flex:1;margin:0;font-size:11px"></div>'
+      +(((r.ord||'').trim()||(r.no||'').trim()||r._ordOpen)
+        ?('<div style="display:flex;gap:5px;margin-top:5px;align-items:center">'
+          +'<input class="fi sjr-ord" data-i="'+i+'" value="'+dEsc(r.ord||'')+'" placeholder="원장 지시 내용" style="flex:1.5;margin:0;font-size:11px">'
+          +'<input class="fi sjr-no" data-i="'+i+'" value="'+dEsc(r.no||'')+'" placeholder="→ 지시번호 (예: 지-01)" style="flex:1;margin:0;font-size:11px">'
+          +'<button onclick="sjfOrdCls('+i+')" title="지시 입력 닫기" style="font-size:12px;background:none;border:none;color:var(--t3);cursor:pointer;flex-shrink:0">✕</button></div>')
+        :('<button onclick="sjfOrdOpen('+i+')" style="margin-top:5px;font-size:10.5px;padding:4px 10px;border-radius:8px;border:1px dashed var(--pu);background:none;color:var(--pu);font-weight:700;cursor:pointer">+ 원장 지시 입력 (받았을 때만)</button>'))
       +'</div>';
   }).join('');
   var te2=document.getElementById('sjf-tm');
@@ -8557,6 +8560,11 @@ function sjfRowAdd(kind){
   if(kind==='rpt') f.rpt.push({text:'',ord:'',no:''});
   if(kind==='tm2') f.tm2.push('');
   _sjfRenderRows();
+  return;
+}
+function sjfOrdOpen(i){ _sjfSync(); var f=window._sjf; if(f&&f.rpt[i]) f.rpt[i]._ordOpen=1; _sjfRenderRows(); }
+function sjfOrdCls(i){ _sjfSync(); var f=window._sjf; if(f&&f.rpt[i]){ delete f.rpt[i]._ordOpen; f.rpt[i].ord=''; f.rpt[i].no=''; }
+  _sjfRenderRows();
 }
 function sjfRowRm(kind,i){ _sjfSync(); var f=window._sjf; if(f[kind] && f[kind].length>1) f[kind].splice(i,1); _sjfRenderRows(); }
 function sjfSave(){
@@ -8568,6 +8576,7 @@ function sjfSave(){
   if(noDue.length){ toast('기한·완료 기준이 없는 지시는 내리지 않아요 — 지시마다 기한과 완료 기준을 적어주세요','var(--rd)'); return; }
   f.ex=f.ex.filter(function(r){ return (r.text||'').trim(); });
   f.md=f.md.filter(function(r){ return (r.t||'').trim()||(r.note||'').trim(); });
+  f.rpt.forEach(function(r){ delete r._ordOpen; });
   f.rpt=f.rpt.filter(function(r){ return (r.text||'').trim()||(r.ord||'').trim(); });
   f.tm2=(f.tm2||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
   var chkAny=f.chk.some(function(r){ return r.tlj||r.wkp||(r.obey||'').trim()||(r.prog||'').trim()||(r.match||'').trim()||(r.fb||'').trim(); });
@@ -8630,7 +8639,8 @@ function sjfView(id){
     e.md.forEach(function(r){ h+=box('<b>'+dEsc(r.t||'')+'</b>'+(r.kind?' <span style="font-size:10px;background:var(--s2);border-radius:5px;padding:1px 6px">'+dEsc(r.kind)+'</span>':'')
       +(r.note?'<br>내용: '+dEsc(r.note):'')+(r.next?'<br>다음 조치: '+dEsc(r.next):'')); }); }
   if(e.rpt&&e.rpt.length){ h+=_tjfSecLbl('🗣','[보고▲] 원장 보고','');
-    e.rpt.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b>'+(r.ord?'<br><span style="font-size:11px;color:var(--t2)">원장 지시: '+dEsc(r.ord)+'</span>':'')+(r.no?'<br><span style="font-size:11px;font-weight:700;color:var(--rd)">→ '+dEsc(r.no)+'</span>':'')); }); }
+    e.rpt.forEach(function(r){ var _o=(r.ord||'').trim(), _n=(r.no||'').trim();
+      h+=box('<b>'+dEsc(r.text||'')+'</b>'+((_o||_n)?'<br><span style="font-size:11px;color:var(--t2)">👑 원장 지시: '+(_o?dEsc(_o):'')+(_n?' <b style="color:var(--rd)">→ '+dEsc(_n)+'</b>':'')+'</span>':'')); }); }
   var lrn=(e.learn||[]).filter(Boolean), tmw=(e.tm2||[]).filter(Boolean);
   if(lrn.length||tmw.length){
     h+=_tjfSecLbl('📝','배운 것·질문 / 내일 할 일','');
