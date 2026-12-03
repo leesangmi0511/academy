@@ -8359,10 +8359,13 @@ function _sjfListInner(){
   if(!list.length) return '<div style="padding:18px;text-align:center;color:var(--t3);font-size:12.5px">'+((q.d||q.t)?'🔍 검색 결과가 없어요':'작성된 실장일지가 없어요')+'</div>';
   if(q.d||q.t) h+='<div style="padding:7px 10px;font-size:10.5px;color:var(--acc);font-weight:700;border-bottom:1px solid var(--s2)">🔍 '+list.length+'건 찾음</div>';
   list.slice(0,60).forEach(function(e){
-    var ap=0; SJF_APPR.forEach(function(a){ if(e.appr&&e.appr[a[0]]) ap++; });
+    var apn=[]; SJF_APPR.forEach(function(a){ if(e.appr&&e.appr[a[0]]) apn.push(a[1]); });
+    var apTxt=(e.appr&&e.appr.wj)?'<b style="color:var(--g)">결재 완료 — '+apn.join('·')+' ✓</b>'
+      :apn.length?'<b style="color:var(--am)">결재 '+apn.join('·')+' ✓</b>'
+      :'<span style="color:var(--t3)">결재 대기</span>';
     h+='<div onclick="sjfView(\''+e.id+'\')" style="padding:10px;border-bottom:1px solid var(--s2);cursor:pointer">'
       +'<div style="font-size:12.5px;font-weight:700">'+dEsc(e.date||'')+' · '+dEsc(e.name||'')+'</div>'
-      +'<div style="font-size:10.5px;color:var(--t3);margin-top:1px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · 결재 <b style="color:'+(ap===3?'var(--g)':'var(--am)')+'">'+ap+'/3</b>'
+      +'<div style="font-size:10.5px;color:var(--t3);margin-top:1px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · '+apTxt
       +(e.ji&&e.ji.length?' · 지시 '+e.ji.length+'건':'')+(e.ex&&e.ex.length?' · 실행 '+e.ex.length+'건':'')+'</div></div>';
   });
   return h;
@@ -8708,10 +8711,13 @@ function _tjfListInner(){
   if(!list.length) return '<div style="padding:18px;text-align:center;color:var(--t3);font-size:12.5px">'+((q.d||q.t)?'🔍 검색 결과가 없어요':'작성된 팀장일지가 없어요')+'</div>';
   if(q.d||q.t) h+='<div style="padding:7px 10px;font-size:10.5px;color:var(--acc);font-weight:700;border-bottom:1px solid var(--s2)">🔍 '+list.length+'건 찾음</div>';
   list.slice(0,60).forEach(function(e){
-    var ap=0; TJF_APPR.forEach(function(a){ if(e.appr&&e.appr[a[0]]) ap++; });
+    var apn=[]; TJF_APPR.forEach(function(a){ if(e.appr&&e.appr[a[0]]) apn.push(a[1]); });
+    var apTxt=(e.appr&&e.appr.wj)?'<b style="color:var(--g)">결재 완료 — '+apn.join('·')+' ✓</b>'
+      :apn.length?'<b style="color:var(--am)">결재 '+apn.join('·')+' ✓</b>'
+      :'<span style="color:var(--t3)">결재 대기</span>';
     h+='<div onclick="tjfView(\''+e.id+'\')" style="padding:10px;border-bottom:1px solid var(--s2);cursor:pointer">'
       +'<div style="font-size:12.5px;font-weight:700">'+dEsc(e.date||'')+' · '+dEsc(e.name||'')+(e.dept?' <span style="font-size:10px;background:var(--s2);color:var(--acc);border-radius:5px;padding:1px 6px;font-weight:700">'+dEsc(e.dept)+'</span>':'')+'</div>'
-      +'<div style="font-size:10.5px;color:var(--t3);margin-top:1px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · 결재 <b style="color:'+(ap===4?'var(--g)':'var(--am)')+'">'+ap+'/4</b>'
+      +'<div style="font-size:10.5px;color:var(--t3);margin-top:1px">'+dEsc(e.week||'')+(e.campus?' · '+dEsc(e.campus):'')+' · '+apTxt
       +(e.ex&&e.ex.length?' · 실행 '+e.ex.length+'건':'')+(e.pass&&e.pass.length?' · 전달 '+e.pass.length+'건':'')+'</div></div>';
   });
   return h;
