@@ -7006,7 +7006,8 @@ function _renderTlj(){
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:12px;font-weight:800;color:var(--acc)">'+dEsc(e.date||'')
       +(function(){ var n=((e.doneItems||[]).filter(function(r){ return r.wk; })).length; return n?' <span style="font-size:10px;background:var(--gl);color:var(--g);border-radius:6px;padding:1.5px 7px;font-weight:700">🗓 주간 계획 '+n+'건</span>':''; })()
       +(e.ownOk?' <span style="font-size:10px;background:var(--pu);color:#fff;border-radius:6px;padding:1.5px 7px;font-weight:700">👑 원장 확인'+(e.ownOk.date?' '+dEsc(e.ownOk.date):'')+'</span>':'')
-      +(e.draft?' <span style="font-size:10px;background:var(--am);color:#fff;border-radius:6px;padding:1.5px 7px;font-weight:700">📝 임시 저장</span>':'')+'</span>'
+      +(e.draft?' <span style="font-size:10px;background:var(--am);color:#fff;border-radius:6px;padding:1.5px 7px;font-weight:700">📝 임시 저장</span>':'')
+      +((e.lateEdits&&e.lateEdits.length)?' <span '+(isOw?'onclick="tljOrigView(\''+dEsc(target)+'\',\''+e.id+'\')" style="cursor:pointer;':'style="')+'font-size:10px;background:var(--s2);color:var(--am);border:1px solid var(--am);border-radius:6px;padding:1px 7px;font-weight:700">✏️ 사후 수정 '+e.lateEdits.length+'회'+(isOw?' · 원문':'')+'</span>':'')+'</span>'
       +'<span style="display:flex;gap:6px;align-items:center;flex-shrink:0">'
       +(isOw?(e.ownOk
           ?'<button onclick="tljOwnOk(\''+dEsc(target)+'\',\''+e.id+'\')" style="font-size:10.5px;background:none;border:1px solid var(--s3);color:var(--t3);border-radius:7px;padding:3px 8px;cursor:pointer">확인 해제</button>'
@@ -7070,6 +7071,27 @@ function _tljLoadDate(date){
   _tljBadge(date);
 }
 function tljDateChg(v){ window._tljLoadedDate=v; _tljLoadDate(v||_tljDay()); }
+function tljOrigView(name,id){
+  if(!(ME&&ME.role==='owner')) return;
+  var e=((DB.tlj&&DB.tlj[name])||[]).find(function(x){ return x&&x.id===id; });
+  if(!e||!e.orig){ toast('원문 기록이 없어요','var(--rd)'); return; }
+  var ex=document.getElementById('ov-tljorig'); if(ex) ex.remove();
+  var h='<div class="ov open" id="ov-tljorig" onclick="if(event.target===this)this.remove()" style="display:flex;z-index:1150"><div class="modal" style="max-height:85vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div class="mt2">✏️ 사후 수정 원문 — '+dEsc(e.date||'')+'</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:8px">'+dEsc(name)+' · 수정 이력: '+(e.lateEdits||[]).map(function(x){ return dEsc(x.d||''); }).join(', ')+'</div>'
+    +'<div style="font-size:11px;font-weight:800;color:var(--am);margin-bottom:4px">📜 수정 전 원문 (처음 저장본)</div>'
+    +'<div style="background:var(--s1);border:1px solid var(--s3);border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.7">'
+    +(e.orig.doneItems||[]).map(function(r,i){ return '<div style="margin-bottom:4px"><b>'+(i+1)+'. '+dEsc(r.text||'')+'</b>'+(r.detail?'<div style="font-size:11px;color:var(--t2)">'+dEsc(r.detail)+'</div>':'')+'</div>'; }).join('')
+    +(e.orig.plan?'<div style="margin-top:6px;font-size:11px"><b>예정:</b> '+dEsc(e.orig.plan)+'</div>':'')
+    +(e.orig.issue?'<div style="font-size:11px"><b>특이:</b> '+dEsc(e.orig.issue)+'</div>':'')
+    +'</div>'
+    +'<div style="font-size:11px;font-weight:800;color:var(--g);margin:10px 0 4px">현재본</div>'
+    +'<div style="background:var(--s1);border:1px solid var(--g);border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.7">'
+    +(e.doneItems||[]).map(function(r,i){ return '<div style="margin-bottom:4px"><b>'+(i+1)+'. '+dEsc(r.text||'')+'</b>'+(r.detail?'<div style="font-size:11px;color:var(--t2)">'+dEsc(r.detail)+'</div>':'')+'</div>'; }).join('')
+    +'</div>'
+    +'<button class="btn ghost" style="margin-top:10px" onclick="document.getElementById(\'ov-tljorig\').remove()">닫기</button></div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+}
 // ── 오늘 한 일 항목 (작업시간 선택) ──
 var TLJ_HOURS=(function(){ var o=[]; for(var m=10;m<=480;m+=10){ var h=Math.floor(m/60), mm=m%60; o.push(h?(h+'시간'+(mm?' '+mm+'분':'')):(mm+'분')); } o.push('종일'); return o; })();
 function _hrsVal(sv){
@@ -7273,6 +7295,26 @@ function tljSave(){
   if(!doneItems.length && !checked.length && !(draft&&(plan||issue||(window._tljFiles||[]).length))){ toast(draft?'임시 저장할 내용이 없어요':'오늘 한 일을 적거나, 처리한 할 일을 체크해주세요','var(--rd)'); return; }
   var list=_tljList(ME.name);
   var ex=list.find(function(e){ return e.date===date; });
+  var _past=(date<_tljDay()) && !(ME&&ME.role==='owner');
+  if(_past && !ex){ toast('지난 날짜 일지는 새로 쓸 수 없어요 — 일지는 당일(다음 날 새벽 2시까지) 작성이 원칙이에요','var(--rd)'); return; }
+  if(_past && ex){
+    var _lim=new Date(); _lim.setDate(_lim.getDate()-7);
+    var _limS=_lim.getFullYear()+'-'+('0'+(_lim.getMonth()+1)).slice(-2)+'-'+('0'+_lim.getDate()).slice(-2);
+    if(date<_limS){ toast('7일이 지난 일지는 수정할 수 없어요 — 필요하면 원장님께 요청하세요','var(--rd)'); return; }
+    var _old=ex.doneItems||[];
+    if(doneItems.length!==_old.length){ toast('지난 일지는 항목을 더하거나 뺄 수 없어요 — 오탈자 같은 사소한 수정만 가능해요','var(--rd)'); return; }
+    var _chg=function(a,b){ a=String(a||''); b=String(b||''); if(a===b) return 0; var i=0; while(i<a.length&&i<b.length&&a[i]===b[i]) i++; var j=0; while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j]) j++; return Math.max(a.length-i-j, b.length-i-j); };
+    var _okc=function(a,b){ var c=_chg(a,b); if(c===0) return true; var L=Math.max(String(a||'').length, String(b||'').length, 1); return c<=25 && c/L<=0.5 || c/L<=0.3; };
+    var _big=false;
+    for(var _i=0;_i<_old.length;_i++){ var _o1=_old[_i]||{}, _n1=doneItems[_i]||{}; if(!_okc(_o1.text,_n1.text)||!_okc(_o1.detail,_n1.detail)){ _big=true; break; } }
+    if(!_big && (!_okc(ex.plan||'',plan)||!_okc(ex.issue||'',issue))) _big=true;
+    if(_big){ toast('지난 일지는 사소한 실수만 고칠 수 있어요 — 내용을 크게 바꾸려면 원장님께 요청하세요','var(--rd)'); return; }
+    if(!ex.orig) ex.orig={doneItems:JSON.parse(JSON.stringify(_old)), plan:ex.plan||'', issue:ex.issue||'', saved:today()};
+    if(!Array.isArray(ex.lateEdits)) ex.lateEdits=[];
+    ex.lateEdits.push({d:today(), by:(ME?ME.name:''), ts:Date.now()});
+    ex.lateEdits=ex.lateEdits.slice(-20);
+    try{ logChange('일지 사후 수정', (ME?ME.name:'')+' — '+date); }catch(_e){}
+  }
   var newLinked=checked.map(function(t){ return {text:t.text, kind:t.kind, mid:t.mid, hours:t.hours||''}; });
   if(ex){ // 같은 날짜 일지는 업데이트 (이어서 수정)
     ex.done=done; ex.doneItems=doneItems; ex.plan=plan; ex.issue=issue;
