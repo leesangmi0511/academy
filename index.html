@@ -6861,6 +6861,7 @@ function _renderTlj(){
   var isOw=(ME&&ME.role==='owner');
   var admins=((DB.cfg&&DB.cfg.admins)||[]).map(function(a){return a&&a.name?a.name:'';}).filter(Boolean);
   var h='<div class="ov open" id="ov-tlj" onclick="if(event.target===this&&!(window.ME&&ME.role===\'reviewer\'))this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
+    +'<div style="position:sticky;top:-2px;z-index:9;height:0;text-align:right"><button onclick="document.getElementById(\'ov-tlj\').remove()" style="font-size:12px;font-weight:700;background:var(--s1);border:1px solid var(--s3);border-radius:9px;padding:5px 13px;cursor:pointer;color:var(--te);box-shadow:0 2px 8px rgba(0,0,0,.12)">✕ 닫기</button></div>'
     +'<div class="mt2">🧑‍💼 관리자일지'+(isOw?' (조회·점수)':(ME&&ME.role==='reviewer')?' (수습실장 검토)':'')+'</div>';
   var isRev=(ME&&ME.role==='reviewer');
   if(isRev){
