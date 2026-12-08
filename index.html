@@ -8707,11 +8707,81 @@ function sjfView(id){
   }
   if((e.obf||'').trim()) h+=box('<b style="color:var(--pu)">원장 피드백</b><br>'+dEsc(e.obf));
   h+='<div style="display:flex;gap:8px;margin-top:12px">'
+    +'<button class="btn ghost" style="flex:1;color:var(--acc);border-color:var(--acc)" onclick="sjfPrint(\''+e.id+'\')">🖨 양식 인쇄</button>'
     +((ME.role==='owner'||e.name===ME.name)?'<button class="btn" style="flex:1" onclick="sjfEdit(\''+e.id+'\')">✏️ 수정</button>':'')
     +(ME.role==='owner'?'<button class="btn ghost" style="flex:1;color:var(--rd);border-color:var(--rd)" onclick="sjfDel(\''+e.id+'\')">🗑 삭제</button>':'')
     +'<button class="btn ghost" style="flex:1" onclick="document.getElementById(\'ov-sjfview\').remove()">닫기</button></div>'
     +'</div></div>';
   document.body.insertAdjacentHTML('beforeend', h);
+}
+// ── 🖨 실장일지 종이 양식 출력 (양식 원본 그대로) ──
+function _sjfSheetHTML(e){
+  var X=function(v){ return dEsc(String(v==null?'':v)); };
+  var ap=e.appr||{};
+  var apC=function(k){ var st=ap[k]; return st?('<div style="font-size:9px;font-weight:700">'+X(st.by)+'</div><div style="font-size:8px;color:#555">'+X(st.date||'')+'</div>'):'&nbsp;'; };
+  var cb=function(on){ return '<span style="font-size:12px">'+(on?'☑':'☐')+'</span>'; };
+  var pad=function(arr,n){ var a=(arr||[]).slice(); while(a.length<n) a.push({}); return a; };
+  var TH='border:1px solid #444;background:#eef1f5;font-size:10px;font-weight:800;padding:3px 4px;text-align:center';
+  var TD='border:1px solid #444;font-size:10px;padding:3px 5px;vertical-align:middle';
+  var SEC='font-size:11.5px;font-weight:800;margin:9px 0 3px';
+  var dt=(e.date||'').split('-');
+  var h='<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>실장일지 '+X(e.date)+'</title>'
+    +'<style>@page{size:A4;margin:10mm}body{font-family:\'Noto Sans KR\',sans-serif;color:#111;margin:0}table{border-collapse:collapse;width:100%}</style></head><body>'
+    +'<div style="display:flex;justify-content:space-between;font-size:9px;color:#333;margin-bottom:4px"><span>[대외비]&nbsp;&nbsp;&nbsp;[루트탑에듀 내부]&nbsp;&nbsp;&nbsp;[RT_C-교무-______ - ___]</span><span>ROUTETOP</span></div>'
+    +'<table style="margin-bottom:6px"><tr>'
+    +'<td style="border:1.5px solid #333;width:58%;text-align:center;font-size:24px;font-weight:800;letter-spacing:14px;padding:10px 0">실장일지</td>'
+    +'<td style="border:1.5px solid #333;width:5%;text-align:center;font-size:10px;font-weight:700">결재</td>'
+    +'<td style="border:1.5px solid #333;padding:0;width:37%"><table style="height:100%"><tr><th style="'+TH+';width:33%">실장</th><th style="'+TH+';width:33%">이사</th><th style="'+TH+'">원장</th></tr>'
+    +'<tr><td style="'+TD+';height:34px;text-align:center">'+apC('sj')+'</td><td style="'+TD+';text-align:center">'+apC('isa')+'</td><td style="'+TD+';text-align:center">'+apC('wj')+'</td></tr></table></td></tr></table>'
+    +'<table style="margin-bottom:6px"><tr>'
+    +'<th style="'+TH+';width:10%">일자</th><td style="'+TD+';width:28%">'+(dt.length===3?(dt[0]+'. '+dt[1]+'. '+dt[2]+'.'):X(e.date))+'</td>'
+    +'<th style="'+TH+';width:10%">주차</th><td style="'+TD+';width:16%">'+X(e.week||'')+'</td>'
+    +'<th style="'+TH+';width:10%">작성</th><td style="'+TD+'">교무실장 '+X(e.name||'')+'</td></tr>'
+    +'<tr><th style="'+TH+'">캠퍼스</th><td style="'+TD+'" colspan="5">'+cb(e.campus==='청라캠퍼스')+' 청라캠퍼스 &nbsp;&nbsp; '+cb(e.campus==='검단캠퍼스')+' 검단캠퍼스</td></tr></table>'
+    // 지시
+    +'<div style="'+SEC+'">[지시▼] 팀장에게 내린 지시 <span style="font-size:9px;font-weight:500;color:#555">기한·완료 기준이 없는 지시는 내리지 않는다</span></div>'
+    +'<table><tr><th style="'+TH+';width:9%">번호</th><th style="'+TH+'">지시 내용</th><th style="'+TH+';width:11%">담당 팀장</th><th style="'+TH+';width:11%">기한</th><th style="'+TH+';width:18%">완료 기준</th><th style="'+TH+';width:8%">진행</th></tr>'
+    +pad(e.ji,3).map(function(r,i){ return '<tr><td style="'+TD+';text-align:center">지- -'+('0'+(i+1)).slice(-2)+'</td><td style="'+TD+'">'+X(r.text||'')+'</td><td style="'+TD+';text-align:center">'+X(r.tm||'')+'</td><td style="'+TD+';text-align:center">'+X(r.due||'')+'</td><td style="'+TD+'">'+X(r.crit||'')+'</td><td style="'+TD+';text-align:right">'+(r.prog!==''&&r.prog!=null?X(r.prog)+' %':'%')+'</td></tr>'; }).join('')
+    +'</table>'
+    // 확인
+    +'<div style="'+SEC+'">[확인◎] 팀장 일지·조치 확인 <span style="font-size:9px;font-weight:500;color:#555">월요일은 주간계획도 23:59 제출 여부 점검 포함</span></div>'
+    +'<table><tr><th style="'+TH+';width:9%">부서</th><th style="'+TH+';width:10%">일지 작성</th><th style="'+TH+'">지시 이행(전달 5단계)</th><th style="'+TH+';width:12%">조치 진행률</th><th style="'+TH+';width:17%">주간계획(월) 일치율</th><th style="'+TH+';width:16%">피드백</th></tr>'
+    +pad(e.chk,3).map(function(r){ return '<tr><td style="'+TD+';text-align:center;font-weight:700">'+X(r.dept||'')+'</td><td style="'+TD+';text-align:center">'+cb(r.tlj)+'</td><td style="'+TD+'">'+X(r.obey||'')+'</td><td style="'+TD+';text-align:right">'+(r.prog?X(r.prog)+' %':'%')+'</td><td style="'+TD+'">'+cb(r.wkp)+' 제출 &nbsp; '+(r.match?X(r.match)+' %':'%')+'</td><td style="'+TD+'">'+X(r.fb||'')+'</td></tr>'; }).join('')
+    +'</table>'
+    // 실행
+    +'<div style="'+SEC+'">[실행▲] 한 일</div>'
+    +'<table><tr><th style="'+TH+'">업무(조치 번호)</th><th style="'+TH+';width:17%">현장/캠퍼스 업무 구분</th><th style="'+TH+';width:12%">기한</th><th style="'+TH+';width:12%">진행률</th><th style="'+TH+';width:12%">걸린 시간</th></tr>'
+    +pad(e.ex,4).map(function(r){ var w=r.who; return '<tr><td style="'+TD+'">'+X(r.text||'')+'</td><td style="'+TD+';text-align:center">'+(w?('<b>'+X(w)+'</b>'):'팀장 / 강사')+'</td><td style="'+TD+';text-align:center">'+X(r.due||'')+'</td><td style="'+TD+';text-align:right">'+(r.prog!==''&&r.prog!=null?X(r.prog)+' %':'%')+'</td><td style="'+TD+';text-align:right">'+(r.mins?X(r.mins)+' 분':'분')+'</td></tr>'; }).join('')
+    +'</table>'
+    // 면담
+    +'<div style="'+SEC+'">[면담■] 면담 <span style="font-size:9px;font-weight:500;color:#555">제도 면담(정상 체크) 메모 / 일상 육성 면담 (월 1회)</span></div>'
+    +'<table><tr><th style="'+TH+';width:14%">대상</th><th style="'+TH+';width:22%">구분</th><th style="'+TH+'">내용정리</th><th style="'+TH+';width:20%">다음 조치</th></tr>'
+    +pad(e.md,2).map(function(r){ return '<tr><td style="'+TD+';text-align:center">'+X(r.t||'')+'</td><td style="'+TD+';text-align:center">'+cb(r.kind==='제도 면담')+' 제도 면담 &nbsp; '+cb(r.kind==='육성 면담')+' 육성 면담</td><td style="'+TD+'">'+X(r.note||'')+'</td><td style="'+TD+'">'+X(r.next||'')+'</td></tr>'; }).join('')
+    +'</table>'
+    // 보고
+    +'<div style="'+SEC+'">[보고▲] 원장 보고</div>'
+    +'<table><tr><th style="'+TH+'">보고 내용</th><th style="'+TH+';width:34%">원장 지시 → 지시번호</th></tr>'
+    +pad(e.rpt,2).map(function(r){ var o=(r.ord||'').trim(), n2=(r.no||'').trim(); return '<tr><td style="'+TD+'">'+X(r.text||'')+'</td><td style="'+TD+'">'+(o?X(o):'')+(n2?' <b>→ '+X(n2)+'</b>':(o?'':'→ 지- -'))+'</td></tr>'; }).join('')
+    +'</table>'
+    // 배운 것 / 내일 할 일
+    +'<div style="'+SEC+'">배운 것·질문 / 내일 할 일 <span style="font-size:9px;font-weight:500;color:#555">수습 기간 항목을 함께 쓴다</span></div>'
+    +'<table><tr><th style="'+TH+';width:50%">배운 것·질문</th><th style="'+TH+'">내일 할 일</th></tr>'
+    +(function(){ var L=(e.learn||[]).filter(Boolean), T=(e.tm2||[]).filter(Boolean); var n2=Math.max(L.length,T.length,3); var rows='';
+      for(var i=0;i<n2;i++){ rows+='<tr><td style="'+TD+'">'+'①②③④⑤⑥⑦⑧⑨⑩'.charAt(i)+' '+X(L[i]||'')+'</td><td style="'+TD+'">'+'①②③④⑤⑥⑦⑧⑨⑩'.charAt(i)+' '+X(T[i]||'')+'</td></tr>'; }
+      return rows; })()
+    +'</table>'
+    +'<table style="margin-top:6px"><tr><th style="'+TH+';width:14%">원장 피드백</th><td style="'+TD+';height:30px">'+X(e.obf||'')+'</td></tr></table>'
+    +'</body></html>';
+  return h;
+}
+function sjfPrint(id){
+  var e=_sjfList().find(function(x){ return x.id===id; }); if(!e) return;
+  if(!sjfCan()) return;
+  var w=null; try{ w=window.open('','_blank'); }catch(_e){}
+  if(!w){ toast('팝업이 차단됐어요 — 브라우저에서 팝업을 허용한 뒤 다시 눌러주세요','var(--rd)'); return; }
+  w.document.write(_sjfSheetHTML(e));
+  w.document.close();
+  setTimeout(function(){ try{ w.focus(); w.print(); }catch(_e){} },500);
 }
 function sjfAppr(id,slot){
   var e=_sjfList().find(function(x){ return x.id===id; }); if(!e) return;
