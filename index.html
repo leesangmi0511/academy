@@ -8491,7 +8491,7 @@ function sjfNew(){
   window._sjf={id:'', date:_tljDay(), campus:'', name:ME.name, pos:'교무실장',
     ji:[{text:'',tm:'',due:'',crit:'',prog:''}],
     chk:TJF_DEPTS.map(function(d){ return {dept:d,tlj:0,obey:'',prog:'',wkp:0,match:'',fb:''}; }),
-    ex:[{text:'',who:'팀장',due:'',prog:'',mins:''}],
+    ex:[{text:'',who:'팀장',cat:'관리',due:'',prog:'',mins:''}],
     md:[{t:'',kind:'제도 면담',note:'',next:''}],
     rpt:[{text:'',ord:'',no:''}],
     learn:[''], tm2:[''], obf:''};
@@ -8504,7 +8504,7 @@ function sjfEdit(id){
   var f=window._sjf;
   if(!f.ji||!f.ji.length) f.ji=[{text:'',tm:'',due:'',crit:'',prog:''}];
   if(!f.chk||!f.chk.length) f.chk=TJF_DEPTS.map(function(d){ return {dept:d,tlj:0,obey:'',prog:'',wkp:0,match:'',fb:''}; });
-  if(!f.ex||!f.ex.length) f.ex=[{text:'',who:'팀장',due:'',prog:'',mins:''}];
+  if(!f.ex||!f.ex.length) f.ex=[{text:'',who:'팀장',cat:'관리',due:'',prog:'',mins:''}];
   if(!f.md||!f.md.length) f.md=[{t:'',kind:'제도 면담',note:'',next:''}];
   if(!f.rpt||!f.rpt.length) f.rpt=[{text:'',ord:'',no:''}];
   f.learn=(f.learn||[]).map(function(x){ return String(x||''); }).filter(function(x){ return x.trim(); });
@@ -8592,7 +8592,9 @@ function _sjfRenderRows(){
       +'<input class="fi sje-text" data-i="'+i+'" value="'+dEsc(r.text||'')+'" placeholder="업무 (조치 번호)" style="flex:1;margin:0;font-size:12px">'
       +(f.ex.length>1?'<button onclick="sjfRowRm(\'ex\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')+'</div>'
       +'<div style="display:flex;gap:5px;margin-top:5px">'
-      +'<select class="fs sje-who" data-i="'+i+'" style="flex:1;margin:0;padding:6px 4px;font-size:11px">'+['팀장','강사'].map(function(o){ return '<option'+(r.who===o?' selected':'')+'>'+o+'</option>'; }).join('')+'</select>'
+      +'<select class="fs sje-cat" data-i="'+i+'" style="flex:1.2;margin:0;padding:6px 4px;font-size:11px;font-weight:700;color:'+((r.cat||'관리')==='담당반'?'var(--g)':'var(--pu)')+'">'+[['관리','🧑\u200D💼 관리 업무'],['담당반','🏫 담당 반 업무']].map(function(o){ return '<option value="'+o[0]+'"'+((r.cat||'관리')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'
+      +'<select class="fs sje-who" data-i="'+i+'" style="flex:1;margin:0;padding:6px 4px;font-size:11px">'+['팀장','강사'].map(function(o){ return '<option'+(r.who===o?' selected':'')+'>'+o+'</option>'; }).join('')+'</select></div>'
+      +'<div style="display:flex;gap:5px;margin-top:5px">'
       +'<input class="fi sje-due" data-i="'+i+'" value="'+dEsc(r.due||'')+'" placeholder="기한" style="flex:1;margin:0;font-size:11px">'
       +'<input class="fi sje-prog" data-i="'+i+'" value="'+dEsc(r.prog||'')+'" placeholder="진행%" style="flex:0.9;margin:0;font-size:11px" inputmode="numeric">'
       +'<input class="fi sje-mins" data-i="'+i+'" value="'+dEsc(r.mins||'')+'" placeholder="분" style="flex:0.8;margin:0;font-size:11px" inputmode="numeric"></div>'
@@ -8647,7 +8649,7 @@ function _sjfSync(){
   ['text','tm','due','crit','prog'].forEach(function(k){ document.querySelectorAll('.sji-'+k).forEach(function(el){ var r=f.ji[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   ['obey','prog','match','fb'].forEach(function(k){ document.querySelectorAll('.sjc-'+k).forEach(function(el){ var r=f.chk[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   ['tlj','wkp'].forEach(function(k){ document.querySelectorAll('.sjc-'+k).forEach(function(el){ var r=f.chk[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.checked?1:0; }); });
-  ['text','who','due','prog','mins'].forEach(function(k){ document.querySelectorAll('.sje-'+k).forEach(function(el){ var r=f.ex[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
+  ['text','who','cat','due','prog','mins'].forEach(function(k){ document.querySelectorAll('.sje-'+k).forEach(function(el){ var r=f.ex[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   ['t','kind','note','next'].forEach(function(k){ document.querySelectorAll('.sjm-'+k).forEach(function(el){ var r=f.md[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   ['text','ord','no'].forEach(function(k){ document.querySelectorAll('.sjr-'+k).forEach(function(el){ var r=f.rpt[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   var _ln=[]; document.querySelectorAll('.sjl-x').forEach(function(el){ _ln[parseInt(el.getAttribute('data-i'))]=el.value; });
@@ -8660,7 +8662,7 @@ function sjfRowAdd(kind){
   _sjfSync();
   var f=window._sjf;
   if(kind==='ji') f.ji.push({text:'',tm:'',due:'',crit:'',prog:''});
-  if(kind==='ex') f.ex.push({text:'',who:'팀장',due:'',prog:'',mins:''});
+  if(kind==='ex') f.ex.push({text:'',who:'팀장',cat:'관리',due:'',prog:'',mins:''});
   if(kind==='md') f.md.push({t:'',kind:'제도 면담',note:'',next:''});
   if(kind==='rpt') f.rpt.push({text:'',ord:'',no:''});
   if(kind==='tm2') f.tm2.push('');
@@ -8740,7 +8742,7 @@ function sjfView(id){
       +((r.prog!==''&&r.prog!==undefined&&r.prog!==null&&String(r.prog).trim()!=='')?'<br><span style="font-size:10px;color:var(--t3);font-weight:700">조치 진행률</span>'+progBar(r.prog,{h:6}):'')
       +(r.fb?'<br><span style="font-size:11px;color:var(--pu)">피드백: '+dEsc(r.fb)+'</span>':'')); }); }
   if(e.ex&&e.ex.length){ h+=_tjfSecLbl('✅','[실행▲] 한 일','');
-    e.ex.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'
+    e.ex.forEach(function(r){ h+=box((r.cat?('<span style="font-size:9.5px;font-weight:800;border-radius:5px;padding:1px 6px;margin-right:4px;background:var(--s2);color:'+(r.cat==='담당반'?'var(--g)':'var(--pu)')+'">'+(r.cat==='담당반'?'🏫 담당 반':'🧑\u200D💼 관리')+'</span>'):'')+'<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'
       +((r.prog!==''&&r.prog!==undefined)?progBar(r.prog,{h:6}):'')); }); }
   if(e.md&&e.md.length){ h+=_tjfSecLbl('💬','[면담■] 면담','');
     e.md.forEach(function(r){ h+=box('<b>'+dEsc(r.t||'')+'</b>'+(r.kind?' <span style="font-size:10px;background:var(--s2);border-radius:5px;padding:1px 6px">'+dEsc(r.kind)+'</span>':'')
@@ -8800,7 +8802,7 @@ function _sjfSheetHTML(e){
     // 실행
     +'<div style="'+SEC+'">[실행▲] 한 일</div>'
     +'<table><tr><th style="'+TH+'">업무(조치 번호)</th><th style="'+TH+';width:17%">현장/캠퍼스 업무 구분</th><th style="'+TH+';width:12%">기한</th><th style="'+TH+';width:12%">진행률</th><th style="'+TH+';width:12%">걸린 시간</th></tr>'
-    +pad(e.ex,4).map(function(r){ var w=r.who; return '<tr><td style="'+TD+'">'+X(r.text||'')+'</td><td style="'+TD+';text-align:center">'+(w?('<b>'+X(w)+'</b>'):'팀장 / 강사')+'</td><td style="'+TD+';text-align:center">'+X(r.due||'')+'</td><td style="'+TD+';text-align:right">'+(r.prog!==''&&r.prog!=null?X(r.prog)+' %':'%')+'</td><td style="'+TD+';text-align:right">'+(r.mins?X(r.mins)+' 분':'분')+'</td></tr>'; }).join('')
+    +pad(e.ex,4).map(function(r){ var w=r.who; var ct=r.cat?((r.cat==='담당반'?'담당 반':'관리')+' · '):''; return '<tr><td style="'+TD+'">'+X(r.text||'')+'</td><td style="'+TD+';text-align:center">'+(w?('<b>'+ct+X(w)+'</b>'):'팀장 / 강사')+'</td><td style="'+TD+';text-align:center">'+X(r.due||'')+'</td><td style="'+TD+';text-align:right">'+(r.prog!==''&&r.prog!=null?X(r.prog)+' %':'%')+'</td><td style="'+TD+';text-align:right">'+(r.mins?X(r.mins)+' 분':'분')+'</td></tr>'; }).join('')
     +'</table>'
     // 면담
     +'<div style="'+SEC+'">[면담■] 면담 <span style="font-size:9px;font-weight:500;color:#555">제도 면담(정상 체크) 메모 / 일상 육성 면담 (월 1회)</span></div>'
@@ -8926,7 +8928,7 @@ function tjfNew(){
   if(!tjfCan()) return;
   window._tjf={id:'', date:_tljDay(), dept:'', campus:'', pos:'', name:ME.name,
     pass:[{text:'',recv:'',to:'',u:0,m:0,r:0}],
-    ex:[{text:'',who:'팀장',src:'계획',due:'',prog:'',mins:''}],
+    ex:[{text:'',who:'팀장',src:'계획',cat:'관리',due:'',prog:'',mins:''}],
     chk:{absent:'',counsel:'',risk:'',note:''},
     fb:[{t:'',area:'',fb:'',react:'',pass:''}],
     rpt:{q:['','',''], tm:['','',''], boss:''}};
@@ -8937,7 +8939,7 @@ function tjfEdit(id){
   if(!(ME && (ME.role==='owner' || e.name===ME.name))){ toast('작성자와 원장만 수정할 수 있어요','var(--rd)'); return; }
   window._tjf=JSON.parse(JSON.stringify(e));
   if(!window._tjf.pass||!window._tjf.pass.length) window._tjf.pass=[{text:'',recv:'',to:'',u:0,m:0,r:0}];
-  if(!window._tjf.ex||!window._tjf.ex.length) window._tjf.ex=[{text:'',who:'팀장',src:'계획',due:'',prog:'',mins:''}];
+  if(!window._tjf.ex||!window._tjf.ex.length) window._tjf.ex=[{text:'',who:'팀장',src:'계획',cat:'관리',due:'',prog:'',mins:''}];
   if(!window._tjf.fb||!window._tjf.fb.length) window._tjf.fb=[{t:'',area:'',fb:'',react:'',pass:''}];
   if(!window._tjf.chk) window._tjf.chk={absent:'',counsel:'',risk:'',note:''};
   if(!window._tjf.rpt) window._tjf.rpt={q:['','',''], tm:['','',''], boss:''};
@@ -9009,8 +9011,10 @@ function _tjfRenderRows(){
       +'<input class="fi tje-text" data-i="'+i+'" value="'+dEsc(r.text||'')+'" placeholder="업무 (조치 내용)" style="flex:1;margin:0;font-size:12px">'
       +(f.ex.length>1?'<button onclick="tjfRowRm(\'ex\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')+'</div>'
       +'<div style="display:flex;gap:5px;margin-top:5px">'
+      +'<select class="fs tje-cat" data-i="'+i+'" style="flex:1.2;margin:0;padding:6px 4px;font-size:11px;font-weight:700;color:'+((r.cat||'관리')==='담당반'?'var(--g)':'var(--pu)')+'">'+[['관리','🧑\u200D💼 관리 업무'],['담당반','🏫 담당 반 업무']].map(function(o){ return '<option value="'+o[0]+'"'+((r.cat||'관리')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'
       +'<select class="fs tje-who" data-i="'+i+'" style="flex:1;margin:0;padding:6px 4px;font-size:11px">'+['팀장','강사'].map(function(o){ return '<option'+(r.who===o?' selected':'')+'>'+o+'</option>'; }).join('')+'</select>'
-      +'<select class="fs tje-src" data-i="'+i+'" style="flex:1;margin:0;padding:6px 4px;font-size:11px">'+['계획','조치','추가'].map(function(o){ return '<option'+(r.src===o?' selected':'')+'>'+o+'</option>'; }).join('')+'</select>'
+      +'<select class="fs tje-src" data-i="'+i+'" style="flex:1;margin:0;padding:6px 4px;font-size:11px">'+['계획','조치','추가'].map(function(o){ return '<option'+(r.src===o?' selected':'')+'>'+o+'</option>'; }).join('')+'</select></div>'
+      +'<div style="display:flex;gap:5px;margin-top:5px">'
       +'<input class="fi tje-due" data-i="'+i+'" value="'+dEsc(r.due||'')+'" placeholder="기한" style="flex:1;margin:0;font-size:11px">'
       +'<input class="fi tje-prog" data-i="'+i+'" value="'+dEsc(r.prog||'')+'" placeholder="진행%" style="flex:0.9;margin:0;font-size:11px" inputmode="numeric">'
       +'<input class="fi tje-mins" data-i="'+i+'" value="'+dEsc(r.mins||'')+'" placeholder="분" style="flex:0.8;margin:0;font-size:11px" inputmode="numeric"></div>'
@@ -9038,7 +9042,7 @@ function _tjfSync(){
   f.pos=((document.getElementById('tjf-pos')||{}).value||'').trim();
   ['text','recv','to'].forEach(function(k){ document.querySelectorAll('.tjp-'+k).forEach(function(el){ var r=f.pass[parseInt(el.getAttribute('data-i'))]; if(r) r[k==='text'?'text':k]=el.value; }); });
   ['u','m','r'].forEach(function(k){ document.querySelectorAll('.tjp-'+k).forEach(function(el){ var r=f.pass[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.checked?1:0; }); });
-  ['text','who','src','due','prog','mins'].forEach(function(k){ document.querySelectorAll('.tje-'+k).forEach(function(el){ var r=f.ex[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
+  ['text','who','src','cat','due','prog','mins'].forEach(function(k){ document.querySelectorAll('.tje-'+k).forEach(function(el){ var r=f.ex[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   document.querySelectorAll('.tjf-t').forEach(function(el){ var r=f.fb[parseInt(el.getAttribute('data-i'))]; if(r) r.t=el.value; });
   document.querySelectorAll('.tjf-area').forEach(function(el){ var r=f.fb[parseInt(el.getAttribute('data-i'))]; if(r) r.area=el.value; });
   document.querySelectorAll('.tjf-fb').forEach(function(el){ var r=f.fb[parseInt(el.getAttribute('data-i'))]; if(r) r.fb=el.value; });
@@ -9051,7 +9055,7 @@ function tjfRowAdd(kind){
   _tjfSync();
   var f=window._tjf;
   if(kind==='pass') f.pass.push({text:'',recv:'',to:'',u:0,m:0,r:0});
-  if(kind==='ex') f.ex.push({text:'',who:'팀장',src:'계획',due:'',prog:'',mins:''});
+  if(kind==='ex') f.ex.push({text:'',who:'팀장',src:'계획',cat:'관리',due:'',prog:'',mins:''});
   if(kind==='fb') f.fb.push({t:'',area:'',fb:'',react:'',pass:''});
   _tjfRenderRows();
 }
@@ -9110,7 +9114,7 @@ function tjfView(id){
       +'<span style="font-size:10.5px;font-weight:700;color:'+(r.r?'var(--acc)':'var(--t3)')+'">'+(r.r?'✓ 보고':'⬜ 보고')+'</span>'
       +stageBar([{lb:'전달',on:1},{lb:'이해 확인',on:r.u},{lb:'중간 점검',on:r.m},{lb:'보고',on:r.r}])); }); }
   if(e.ex&&e.ex.length){ h+=_tjfSecLbl('✅','[실행] 한 일','');
-    e.ex.forEach(function(r){ h+=box('<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+' · '+dEsc(r.src||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'
+    e.ex.forEach(function(r){ h+=box((r.cat?('<span style="font-size:9.5px;font-weight:800;border-radius:5px;padding:1px 6px;margin-right:4px;background:var(--s2);color:'+(r.cat==='담당반'?'var(--g)':'var(--pu)')+'">'+(r.cat==='담당반'?'🏫 담당 반':'🧑\u200D💼 관리')+'</span>'):'')+'<b>'+dEsc(r.text||'')+'</b><br><span style="font-size:11px;color:var(--t2)">'+dEsc(r.who||'')+' · '+dEsc(r.src||'')+(r.due?' · 기한 '+dEsc(r.due):'')+(r.mins?' · '+dEsc(r.mins)+'분':'')+'</span>'
       +((r.prog!==''&&r.prog!==undefined)?progBar(r.prog,{h:6}):'')); }); }
   var ck=e.chk||{};
   if((ck.absent||ck.counsel||ck.risk||ck.note||'').trim()){
