@@ -6958,7 +6958,9 @@ function _renderTlj(){
               +'<input type="checkbox" class="tlj-wk" data-id="'+t.id+'" data-t="'+dEsc(t.text)+'" onchange="tljChkRow(this,\'wk\')" style="width:18px;height:18px;margin-top:1px;flex-shrink:0;accent-color:var(--g)">'
               +'<span style="flex:1;min-width:0;font-size:12px;line-height:1.5">'+(t.day?'<span style="font-size:9.5px;background:var(--gl);color:var(--g);border-radius:5px;padding:1px 6px;font-weight:700;margin-right:4px">'+dEsc(t.day)+'</span>':'')+dEsc(t.text)
               +(function(){ var o=(_dm[String(t.text||'').replace(/\s+/g,'')]||[]).filter(function(nm){ return nm!==ME.name; }); return o.length?'<span style="display:block;font-size:9.5px;color:var(--am);font-weight:700;margin-top:1px">⚠ 중복('+dEsc(o.join('·'))+') — 주간 계획에서 협의/확인'+(t.dupSt==='talk'?' · 협의 중':t.dupSt==='ok'?' · 확인됨':'')+'</span>':''; })()
-              +'</span></label>';
+              +(t.skip?'<span style="display:block;font-size:9.5px;font-weight:700;margin-top:1px;color:'+(t.skip.k==='본인'?'var(--rd)':'var(--am)')+'">⏸ 사유'+(t.skip.k==='본인'?'(본인)':'(외부)')+': '+dEsc(t.skip.note||'')+'</span>':'')
+              +'</span>'
+              +'<span onclick="event.preventDefault();event.stopPropagation();wkSkipAsk(\''+dEsc(ME.name)+'\',\''+t.id+'\',_wkKey())" style="flex-shrink:0;font-size:10px;color:var(--am);font-weight:700;border:1px solid var(--s3);border-radius:7px;padding:2px 8px;cursor:pointer;margin-top:1px">사유</span></label>';
           }).join('')
           +'<div style="font-size:9.5px;color:var(--t3);padding:5px 0">＊ 체크하면 오늘 한 일에 기록되고 주간 계획도 완료 처리돼요</div></div>';
       })()
@@ -11677,7 +11679,9 @@ function _renderWkPlan(){
       +(isDup?'<span style="display:block;font-size:10.5px;color:var(--am);font-weight:700;text-decoration:none;margin-top:2px">⚠ 중복 — '+dEsc(others.join('·'))+'님 계획에도 있어요'
         +(t.dupSt==='talk'?' · <span style="color:var(--am)">🤝 협의 중</span>':t.dupSt==='ok'?' · <span style="color:var(--g)">✔ 확인됨 (진행)</span>':'')+'</span>':'')
       +((t.by==='원장'||t.edBy==='원장')?'<span style="display:block;font-size:9.5px;color:var(--pu);font-weight:700;text-decoration:none;margin-top:1px">👑 원장 '+(t.by==='원장'?'추가':'수정')+'</span>':'')
-      +(t.done&&t.doneDate?'<span style="display:block;font-size:10px;color:var(--g);text-decoration:none;margin-top:1px">✓ '+dEsc(t.doneDate)+' 완료'+(t.viaTlj?' · 📔 일지에서 기록':'')+(t.byOwner?' · 원장 처리':'')+'</span>':'')+'</span>'
+      +(t.done&&t.doneDate?'<span style="display:block;font-size:10px;color:var(--g);text-decoration:none;margin-top:1px">✓ '+dEsc(t.doneDate)+' 완료'+(t.viaTlj?' · 📔 일지에서 기록':'')+(t.byOwner?' · 원장 처리':'')+'</span>':'')
+      +(t.skip?'<span style="display:block;font-size:10.5px;font-weight:700;text-decoration:none;margin-top:2px;color:'+(t.skip.k==='본인'?'var(--rd)':'var(--am)')+'">⏸ 미이행 사유'+(t.skip.k==='본인'?' (본인 사유)':' (특이사항·외부)')+' — '+dEsc(t.skip.note||'')+' <span style="font-weight:400;color:var(--t3)">'+dEsc(t.skip.date||'')+' '+dEsc(t.skip.by||'')+'</span></span>':'')+'</span>'
+      +((mine||isOw)&&!t.done?'<button onclick="wkSkipAsk(\''+dEsc(_wkFor)+'\',\''+t.id+'\')" style="font-size:11px;background:none;border:none;color:var(--am);cursor:pointer;flex-shrink:0;font-weight:700">사유</button>':'')
       +((mine||isOw)?'<button onclick="wkEdit(\''+dEsc(_wkFor)+'\',\''+t.id+'\')" style="font-size:11px;background:none;border:none;color:var(--acc);cursor:pointer;flex-shrink:0">수정</button>':'')
       +((mine||isOw)?'<button onclick="wkDel(\''+dEsc(_wkFor)+'\',\''+t.id+'\')" style="font-size:11px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">삭제</button>':'')
       +'</div>';
@@ -11951,6 +11955,55 @@ function wkToggle(id){
   var t=_wkList(ME.name,_wkCur).find(function(x){ return x.id===id; }); if(!t) return;
   t.done=!t.done; t.doneDate=t.done?today():'';
   saveAll(); _renderWkPlan();
+}
+// ── 🗓 주간계획 미이행 사유 (특이사항·외부 / 본인 사유) ──
+var _wkskCtx=null;
+function wkSkipAsk(name,id,wk){
+  wk=wk||_wkCur||_wkKey();
+  var it=(((DB.wkplan||{})[name]||{})[wk]||[]).find(function(x){ return x&&x.id===id; }); if(!it) return;
+  if(!(ME && (ME.role==='owner' || ME.name===name))){ toast('본인과 원장만 쓸 수 있어요','var(--rd)'); return; }
+  _wkskCtx={name:name, id:id, wk:wk};
+  var ex=document.getElementById('ov-wkskip'); if(ex) ex.remove();
+  var sk=it.skip||{};
+  var h='<div class="ov open" id="ov-wkskip" onclick="if(event.target===this)this.remove()" style="display:flex;z-index:1250"><div class="modal"><div class="mh"></div>'
+    +'<div class="mt2">📝 미이행 사유·코멘트</div>'
+    +'<div style="font-size:11.5px;color:var(--t2);margin-bottom:8px;line-height:1.6"><b>'+dEsc(it.text||'')+'</b><br>계획대로 못 하게 된 사유를 남기면 완료 체크 대신 기록으로 남고, 원장님 화면에 함께 보여요.</div>'
+    +'<label class="fl">구분</label><select class="fs" id="wksk-k">'
+    +'<option value="외부"'+(sk.k==='본인'?'':' selected')+'>특이사항·외부 사정 (회의 취소·일정 변경·인사 이동 등)</option>'
+    +'<option value="본인"'+(sk.k==='본인'?' selected':'')+'>본인 사유 (이행하지 못함)</option></select>'
+    +'<label class="fl">사유·코멘트</label><textarea class="fi" id="wksk-n" rows="3" placeholder="예: 팀장 교체로 고등부 정기회의가 취소되어 진행하지 못함">'+dEsc(sk.note||'')+'</textarea>'
+    +'<button class="btn" onclick="wkSkipSave()">저장</button>'
+    +(it.skip?'<button class="btn ghost" style="color:var(--rd);border-color:var(--rd)" onclick="wkSkipClear()">사유 지우기</button>':'')
+    +'<button class="btn ghost" onclick="document.getElementById(\'ov-wkskip\').remove()">취소</button>'
+    +'</div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+}
+function _wkSkipRefresh(){
+  try{ if(document.getElementById('ov-wkplan')) _renderWkPlan(); }catch(e){}
+  try{ if(document.getElementById('tlj-done-rows')){ _tljSyncDone(); var kf=_tljKeepForm(); _renderTlj(); _tljRestoreForm(kf); } }catch(e){}
+}
+function wkSkipSave(){
+  var c=_wkskCtx; if(!c) return;
+  var it=(((DB.wkplan||{})[c.name]||{})[c.wk]||[]).find(function(x){ return x&&x.id===c.id; }); if(!it) return;
+  var k=(document.getElementById('wksk-k')||{}).value||'외부';
+  var n=((document.getElementById('wksk-n')||{}).value||'').trim();
+  if(!n){ toast('사유를 적어주세요','var(--rd)'); return; }
+  it.skip={k:k, note:n, date:today(), by:(ME?ME.name:'')};
+  try{ logChange('주간계획 미이행 사유', c.name+' — '+(it.text||'')+' ('+k+')'); }catch(e){}
+  saveAll();
+  var o=document.getElementById('ov-wkskip'); if(o)o.remove();
+  _wkSkipRefresh();
+  toast('📝 사유가 기록됐어요 — 원장님 화면에 함께 보여요','var(--g)');
+}
+function wkSkipClear(){
+  var c=_wkskCtx; if(!c) return;
+  var it=(((DB.wkplan||{})[c.name]||{})[c.wk]||[]).find(function(x){ return x&&x.id===c.id; }); if(!it) return;
+  delete it.skip;
+  try{ logChange('주간계획 미이행 사유 삭제', c.name+' — '+(it.text||'')); }catch(e){}
+  saveAll();
+  var o=document.getElementById('ov-wkskip'); if(o)o.remove();
+  _wkSkipRefresh();
+  toast('사유를 지웠어요','var(--rd)');
 }
 function wkDel(name,id){
   if(!(ME&&(ME.name===name||ME.role==='owner'))) return;
