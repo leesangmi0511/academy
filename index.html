@@ -7018,7 +7018,7 @@ function _renderTlj(){
           var tag=st==='done'?'<span style="font-size:9.5px;background:var(--gl);color:var(--g);border-radius:5px;padding:1px 6px;font-weight:700">완료</span>'
             :st==='ing'?'<span style="font-size:9.5px;background:var(--s2);color:var(--am);border-radius:5px;padding:1px 6px;font-weight:700">진행 중</span>'
             :'<span style="font-size:9.5px;background:var(--s2);color:var(--rd);border-radius:5px;padding:1px 6px;font-weight:700">미완료</span>';
-          return '<div style="margin-top:3px">'+tag+(r.wk?' <span style="font-size:9px;background:var(--s2);color:var(--g);border-radius:5px;padding:1px 5px;font-weight:700">🗓 주간계획</span>':'')+' <b>'+dEsc(r.text)+'</b>'+(r.hours?' <span style="color:var(--acc);font-weight:700;font-size:11px">· '+dEsc(r.hours)+'</span>':'')
+          return '<div style="margin-top:3px">'+tag+(r.wk?' <span style="font-size:9px;background:var(--s2);color:var(--g);border-radius:5px;padding:1px 5px;font-weight:700">🗓 주간계획</span>':'')+(r.cf?' <span style="font-size:9px;background:var(--s2);color:var(--am);border-radius:5px;padding:1px 5px;font-weight:700">⏳ 이월</span>':'')+' <b>'+dEsc(r.text)+'</b>'+(r.hours?' <span style="color:var(--acc);font-weight:700;font-size:11px">· '+dEsc(r.hours)+'</span>':'')
             +(st!=='done'&&r.due?' <span style="font-size:9.5px;color:'+(r.due<today()?'var(--rd)':'var(--acc)')+';font-weight:700">⏰ '+dEsc(r.due)+(r.due<today()?' 지남':'')+'</span>':'')
             +(st!=='done'&&!isOw&&target===ME.name?' <button onclick="tljCarryDone(\''+e.id+'\','+ri+')" style="font-size:9.5px;background:var(--g);color:#fff;border:none;border-radius:6px;padding:2px 8px;cursor:pointer;font-weight:700">✓ 완료</button>':'')
             +(st==='ing'?progBar(r.prog||0,{h:6}):'')
@@ -7054,7 +7054,7 @@ function _tljLoadDate(date){
   if(!ME||ME.role==='owner') return;
   var e=_tljFindEntry(date);
   if(e){
-    window._tljDone=(e.doneItems||[]).map(function(r){ return {text:r.text||'', detail:r.detail||'', hours:r.hours||'', st:r.st||'done', due:r.due||'', prog:r.prog||'', wk:r.wk, basic:r.basic, bsrc:r.bsrc, wid:r.wid}; });
+    window._tljDone=(e.doneItems||[]).map(function(r){ return {text:r.text||'', detail:r.detail||'', hours:r.hours||'', st:r.st||'done', due:r.due||'', prog:r.prog||'', cf:r.cf, wk:r.wk, basic:r.basic, bsrc:r.bsrc, wid:r.wid}; });
     if(!window._tljDone.length) window._tljDone=[{text:'',detail:'',hours:'',st:'done'}];
     window._tljFiles=(e.files||[]).slice();
     var p=document.getElementById('tlj-plan'); if(p) p.value=e.plan||'';
@@ -7174,15 +7174,23 @@ function tljChkRow(el, kind){
   _tljSyncDone();
   var t=el.getAttribute('data-t')||'', wid=el.getAttribute('data-id')||'';
   if(!Array.isArray(window._tljDone)) window._tljDone=[];
-  var match=function(r){ return kind==='basic' ? (r.basic && (r.bsrc||r.text)===t) : (r.wk && ((wid&&r.wid===wid) || r.text===t)); };
+  var _nm=function(x){ return String(x||'').replace(/\s+/g,''); };
+  var match=function(r){ if(!r) return false;
+    if(wid && r.wid===wid) return true;
+    if(_nm(r.text) && _nm(r.text)===_nm(t)) return true;
+    return kind==='basic' ? (r.basic && (r.bsrc||r.text)===t) : (r.wk && ((wid&&r.wid===wid) || r.text===t)); };
   if(el.checked){
     if(window._tljDone.length===1 && !(window._tljDone[0].text||'').trim() && !(window._tljDone[0].detail||'').trim()) window._tljDone=[];
     if(!window._tljDone.some(match)){
       var row={text:t, detail:'', hours:'', st:'done'};
       if(kind==='basic'){ row.basic=1; row.bsrc=t; } else { row.wk=1; row.wid=wid; }
       window._tljDone.push(row);
+      toast('✅ 오늘 한 일에 추가됐어요 — 아래에서 내용·시간을 바로 적을 수 있어요','var(--g)');
+    } else {
+      var _mr=window._tljDone.find(match);
+      if(_mr && kind!=='basic'){ _mr.wk=1; if(wid) _mr.wid=wid; }
+      toast('이미 오늘 한 일에 있는 일이에요 — 두 번 적지 않고 한 건으로 처리돼요','var(--am)');
     }
-    toast('✅ 오늘 한 일에 추가됐어요 — 아래에서 내용·시간을 바로 적을 수 있어요','var(--g)');
   } else {
     var i=window._tljDone.findIndex(function(r){ return match(r) && !(r.detail||'').trim() && !(r.hours||''); });
     if(i>=0){ window._tljDone.splice(i,1); }
@@ -7266,6 +7274,7 @@ function tljSave(){
     var o={text:t, detail:d, hours:r.hours||'', st:r.st||'done', due:r.due||'', prog:r.prog||''};
     if(r.basic){ o.basic=1; if(r.bsrc) o.bsrc=r.bsrc; }
     if(r.wk){ o.wk=1; if(r.wid) o.wid=r.wid; }
+    if(r.cf) o.cf=1;
     return o;
   }).filter(function(r){ return r.text; });
   // 체크한 기본 팀장 업무 → 오늘 한 일로 자동 기록
@@ -7280,6 +7289,17 @@ function tljSave(){
     var item=((DB.wkplan&&DB.wkplan[ME.name]&&DB.wkplan[ME.name][_wkKey()])||[]).find(function(x){ return x.id===wid; });
     if(item){ item.done=true; item.doneDate=today(); item.viaTlj=1; }
   });
+  // 같은 일이 오늘 일지에 들어오면, 지난 일지의 이월(진행 중·미완료) 기록은 한 건으로 정리
+  try{
+    var _nm2=function(x){ return String(x||'').replace(/\s+/g,''); };
+    _tljList(ME.name).forEach(function(e2){
+      if(!e2 || (e2.date||'')>=date) return;
+      (e2.doneItems||[]).forEach(function(o2){
+        if(!o2 || o2.moved || !(o2.st==='ing'||o2.st==='todo')) return;
+        if(doneItems.some(function(r2){ return (r2.wid&&o2.wid&&r2.wid===o2.wid) || (_nm2(r2.text)&&_nm2(r2.text)===_nm2(o2.text)); })) o2.moved=1;
+      });
+    });
+  }catch(_e){}
   var done=doneItems.map(function(r){ return r.text+(r.hours?' ('+r.hours+')':'')+(r.st==='ing'?' [진행 중]':r.st==='todo'?' [미완료]':''); }).join('\n');
   var plan=((document.getElementById('tlj-plan')||{}).value||'').trim();
   var issue=((document.getElementById('tlj-issue')||{}).value||'').trim();
@@ -7638,6 +7658,7 @@ function tljRecHideIdx(i){
 function tljCarryList(name){
   var nm=name||(ME?ME.name:''); var out=[];
   ((DB.tlj&&DB.tlj[nm])||[]).forEach(function(e){
+    if((e.date||'')>=_tljDay()) return; // 오늘 일지는 이월이 아님 (이중 표기 방지)
     (e.doneItems||[]).forEach(function(r,ri){
       if((r.st==='ing'||r.st==='todo') && !r.moved) out.push({eid:e.id, idx:ri, date:e.date, text:r.text, st:r.st, due:r.due||'', prog:r.prog||''});
     });
@@ -7727,12 +7748,25 @@ function tljCarryDone(eid,idx){
 function tljCarryTake(eid,idx){
   var r=_tljFindItem(eid,idx); if(!r) return;
   _tljSyncDone(); var f=_tljKeepForm();
-  r.moved=1;
+  var _nm=function(x){ return String(x||'').replace(/\s+/g,''); };
   if(!Array.isArray(window._tljDone)) window._tljDone=[];
+  var dupe=window._tljDone.find(function(x){ return x && ((r.wid&&x.wid&&x.wid===r.wid) || (_nm(x.text)&&_nm(x.text)===_nm(r.text))); });
+  if(dupe){
+    r.moved=1;
+    if(!dupe.cf) dupe.cf=1;
+    if(r.wk){ dupe.wk=1; if(r.wid) dupe.wid=r.wid; }
+    saveAll(); _renderTlj(); _tljRestoreForm(f);
+    toast('이미 오늘 일지에 있는 일이에요 — 두 건으로 나누지 않고 한 건으로 합쳤어요','var(--am)');
+    return;
+  }
+  r.moved=1;
   if(window._tljDone.length===1 && !window._tljDone[0].text) window._tljDone=[];
-  window._tljDone.push({text:r.text, hours:'', st:'ing', due:r.due||'', prog:r.prog||''});
+  var row={text:r.text, hours:'', st:'ing', due:r.due||'', prog:r.prog||'', cf:1};
+  if(r.wk){ row.wk=1; if(r.wid) row.wid=r.wid; }
+  if(r.basic){ row.basic=1; if(r.bsrc) row.bsrc=r.bsrc; }
+  window._tljDone.push(row);
   saveAll(); _renderTlj(); _tljRestoreForm(f);
-  toast('→ 오늘 일지로 가져왔어요 (상태를 정해서 저장하세요)','var(--g)');
+  toast('→ 오늘 일지로 가져왔어요 — 주간계획·이월 기록과 한 건으로 이어져요','var(--g)');
 }
 // ── 🗒 스티커 메모 (날짜 미정 할 일·아이디어 — 본인+원장) ──
 var STK_COLORS=['#ffe885','#ffd1dc','#cfe8ff','#d6f5d0'];
