@@ -6861,7 +6861,6 @@ function _renderTlj(){
   var isOw=(ME&&ME.role==='owner');
   var admins=((DB.cfg&&DB.cfg.admins)||[]).map(function(a){return a&&a.name?a.name:'';}).filter(Boolean);
   var h='<div class="ov open" id="ov-tlj" onclick="if(event.target===this&&!(window.ME&&ME.role===\'reviewer\'))this.remove()" style="display:flex"><div class="modal" style="max-height:88vh;overflow-y:auto"><div class="mh"></div>'
-    +'<div style="position:sticky;top:-2px;z-index:9;height:0;text-align:right"><button onclick="document.getElementById(\'ov-tlj\').remove()" style="font-size:12px;font-weight:700;background:var(--s1);border:1px solid var(--s3);border-radius:9px;padding:5px 13px;cursor:pointer;color:var(--te);box-shadow:0 2px 8px rgba(0,0,0,.12)">✕ 닫기</button></div>'
     +'<div class="mt2">🧑‍💼 관리자일지'+(isOw?' (조회·점수)':(ME&&ME.role==='reviewer')?' (수습실장 검토)':'')+'</div>';
   var isRev=(ME&&ME.role==='reviewer');
   if(isRev){
@@ -15542,6 +15541,48 @@ function doReset() {
 // ═══════════════════════════════════════
 // 모달 헬퍼
 // ═══════════════════════════════════════
+// ── 모든 모달 상단 고정 ✕ 닫기 (자동 주입) ──
+window._STATIC_OVS = window._STATIC_OVS || {};
+function _injectTopClose(ov){
+  try{
+    if(!ov || ov.nodeType!==1 || !ov.classList || !ov.classList.contains('ov')) return;
+    var m=null; for(var i=0;i<ov.children.length;i++){ if(ov.children[i].classList&&ov.children[i].classList.contains('modal')){ m=ov.children[i]; break; } }
+    if(!m) return;
+    for(var j=0;j<m.children.length;j++){ if(m.children[j].classList&&m.children[j].classList.contains('tc-x')) return; }
+    var isStatic=!!(ov.id && window._STATIC_OVS[ov.id]);
+    var wrap=document.createElement('div');
+    wrap.className='tc-x';
+    wrap.style.cssText='position:sticky;top:-2px;z-index:99;height:0;text-align:right;pointer-events:none';
+    var btn=document.createElement('button');
+    btn.textContent='✕ 닫기';
+    btn.style.cssText='pointer-events:auto;font-size:12px;font-weight:700;background:var(--s1);border:1px solid var(--s3);border-radius:9px;padding:5px 13px;cursor:pointer;color:var(--te);box-shadow:0 2px 8px rgba(0,0,0,.12)';
+    btn.onclick=function(ev){ ev.stopPropagation(); if(isStatic){ try{ closeModal(ov.id); }catch(e){ ov.classList.remove('open'); } } else { ov.remove(); } };
+    wrap.appendChild(btn);
+    var mh=null; for(var k2=0;k2<m.children.length;k2++){ if(m.children[k2].classList&&m.children[k2].classList.contains('mh')){ mh=m.children[k2]; break; } }
+    if(mh&&mh.nextSibling) m.insertBefore(wrap, mh.nextSibling);
+    else m.insertBefore(wrap, m.firstChild);
+  }catch(e){}
+}
+(function(){
+  function _tcBoot(){
+    try{
+      document.querySelectorAll('.ov').forEach(function(o){ if(o.id) window._STATIC_OVS[o.id]=1; });
+      document.querySelectorAll('.ov').forEach(_injectTopClose);
+      var mo=new MutationObserver(function(muts){
+        muts.forEach(function(mu){
+          Array.prototype.forEach.call(mu.addedNodes||[], function(n2){
+            if(!n2 || n2.nodeType!==1) return;
+            if(n2.classList && n2.classList.contains('ov')) _injectTopClose(n2);
+            else if(n2.querySelectorAll){ n2.querySelectorAll('.ov').forEach(_injectTopClose); }
+          });
+        });
+      });
+      mo.observe(document.body,{childList:true, subtree:false});
+    }catch(e){}
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',_tcBoot);
+  else _tcBoot();
+})();
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 function ovClose(e,el) { if(e.target===el) el.classList.remove('open'); }
