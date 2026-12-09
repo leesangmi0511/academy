@@ -8458,7 +8458,7 @@ function sjfNew(){
     ex:[{text:'',who:'팀장',due:'',prog:'',mins:''}],
     md:[{t:'',kind:'제도 면담',note:'',next:''}],
     rpt:[{text:'',ord:'',no:''}],
-    learn:['','',''], tm2:[''], obf:''};
+    learn:[''], tm2:[''], obf:''};
   _renderSjfEdit();
 }
 function sjfEdit(id){
@@ -8471,7 +8471,8 @@ function sjfEdit(id){
   if(!f.ex||!f.ex.length) f.ex=[{text:'',who:'팀장',due:'',prog:'',mins:''}];
   if(!f.md||!f.md.length) f.md=[{t:'',kind:'제도 면담',note:'',next:''}];
   if(!f.rpt||!f.rpt.length) f.rpt=[{text:'',ord:'',no:''}];
-  if(!f.learn) f.learn=['','',''];
+  f.learn=(f.learn||[]).map(function(x){ return String(x||''); }).filter(function(x){ return x.trim(); });
+  if(!f.learn.length) f.learn=[''];
   f.tm2=(f.tm2||[]).map(function(x){ return String(x||''); }).filter(function(x){ return x.trim(); });
   if(!f.tm2.length) f.tm2=[''];
   var v=document.getElementById('ov-sjfview'); if(v) v.remove();
@@ -8506,7 +8507,9 @@ function _renderSjfEdit(){
     +'<button onclick="sjfRowAdd(\'rpt\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--acc);background:none;color:var(--acc);font-size:11.5px;font-weight:700;cursor:pointer">+ 보고 추가</button>'
     // 배운 것 / 내일 할 일
     +_tjfSecLbl('📝','배운 것·질문 / 내일 할 일','수습 기간에는 꼭 함께 기재')
-    +[0,1,2].map(function(i){ return '<input class="fi" id="sjf-l'+i+'" value="'+dEsc(f.learn[i]||'')+'" placeholder="배운 것·질문 '+(i+1)+'">'; }).join('')
+    +'<label class="fl">배운 것·질문</label>'
+    +'<div id="sjf-ln"></div>'
+    +'<button onclick="sjfRowAdd(\'learn\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--acc);background:none;color:var(--acc);font-size:11.5px;font-weight:700;cursor:pointer">+ 배운 것·질문 추가</button>'
     +'<label class="fl" style="margin-top:4px">내일 할 일</label>'
     +'<div id="sjf-tm"></div>'
     +'<button onclick="sjfRowAdd(\'tm2\')" style="width:100%;margin:2px 0 4px;padding:7px;border-radius:9px;border:1px dashed var(--am);background:none;color:var(--am);font-size:11.5px;font-weight:700;cursor:pointer">+ 할 일 추가</button>'
@@ -8592,6 +8595,14 @@ function _sjfRenderRows(){
       +(f.tm2.length>1?'<button onclick="sjfRowRm(\'tm2\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')
       +'</div>';
   }).join('');
+  var le2=document.getElementById('sjf-ln');
+  if(le2) le2.innerHTML=f.learn.map(function(x,i){
+    return '<div style="display:flex;gap:5px;align-items:center;margin-bottom:6px">'
+      +'<span style="font-size:11px;font-weight:800;color:var(--acc)">'+(i+1)+'</span>'
+      +'<input class="fi sjl-x" data-i="'+i+'" value="'+dEsc(x||'')+'" placeholder="배운 것·질문" style="flex:1;margin:0;font-size:12px">'
+      +(f.learn.length>1?'<button onclick="sjfRowRm(\'learn\','+i+')" style="font-size:13px;background:none;border:none;color:var(--rd);cursor:pointer;flex-shrink:0">✕</button>':'')
+      +'</div>';
+  }).join('');
 }
 function _sjfSync(){
   var f=window._sjf; if(!f) return;
@@ -8603,7 +8614,8 @@ function _sjfSync(){
   ['text','who','due','prog','mins'].forEach(function(k){ document.querySelectorAll('.sje-'+k).forEach(function(el){ var r=f.ex[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   ['t','kind','note','next'].forEach(function(k){ document.querySelectorAll('.sjm-'+k).forEach(function(el){ var r=f.md[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
   ['text','ord','no'].forEach(function(k){ document.querySelectorAll('.sjr-'+k).forEach(function(el){ var r=f.rpt[parseInt(el.getAttribute('data-i'))]; if(r) r[k]=el.value; }); });
-  f.learn=[0,1,2].map(function(i){ return (document.getElementById('sjf-l'+i)||{}).value||''; });
+  var _ln=[]; document.querySelectorAll('.sjl-x').forEach(function(el){ _ln[parseInt(el.getAttribute('data-i'))]=el.value; });
+  if(_ln.length) f.learn=_ln;
   var _tm2=[]; document.querySelectorAll('.sjt-x').forEach(function(el){ _tm2[parseInt(el.getAttribute('data-i'))]=el.value; });
   if(_tm2.length) f.tm2=_tm2;
   f.obf=(document.getElementById('sjf-obf')||{}).value||'';
@@ -8616,6 +8628,7 @@ function sjfRowAdd(kind){
   if(kind==='md') f.md.push({t:'',kind:'제도 면담',note:'',next:''});
   if(kind==='rpt') f.rpt.push({text:'',ord:'',no:''});
   if(kind==='tm2') f.tm2.push('');
+  if(kind==='learn') f.learn.push('');
   _sjfRenderRows();
   return;
 }
@@ -8636,6 +8649,7 @@ function sjfSave(){
   f.rpt.forEach(function(r){ delete r._ordOpen; });
   f.rpt=f.rpt.filter(function(r){ return (r.text||'').trim()||(r.ord||'').trim(); });
   f.tm2=(f.tm2||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
+  f.learn=(f.learn||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
   var chkAny=f.chk.some(function(r){ return r.tlj||r.wkp||(r.obey||'').trim()||(r.prog||'').trim()||(r.match||'').trim()||(r.fb||'').trim(); });
   var any=f.ji.length||f.ex.length||f.md.length||f.rpt.length||chkAny||f.learn.join('')||f.tm2.join('')||(f.obf||'').trim();
   if(!any){ toast('내용을 한 가지 이상 적어주세요','var(--rd)'); return; }
