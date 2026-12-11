@@ -15264,7 +15264,7 @@ function tryAutoLogin() {
   if(cred.pw){ localStorage.removeItem('ac_autologin'); return false; } // 평문 저장분 폐기
   if(!cred.pwh) return false;
   if(cred.pwh===_pwh('7193455')) _warnDefaultPw('7193455');
-  if(cred.ts && (Date.now()-cred.ts) > 30*24*60*60000){ localStorage.removeItem('ac_autologin'); return false; } // 30일 만료
+  if(cred.ts && (Date.now()-cred.ts) > 90*24*60*60000){ localStorage.removeItem('ac_autologin'); return false; } // 90일 만료
 
   if(cred.role==='owner'){
     var ownerPw = DB.cfg.ownerPw||'7193455';
@@ -15319,7 +15319,26 @@ function _resetIdle(){
   if(!ME) return;
   if(_idleTimer) clearTimeout(_idleTimer);
   var mins=(DB.cfg&&DB.cfg.idleMin)||30;
-  _idleTimer=setTimeout(function(){ if(ME){ try{ toast('활동이 없어 자동 로그아웃됐어요','var(--am)'); }catch(e){} logout(); } }, mins*60000);
+  _idleTimer=setTimeout(function(){
+    if(!ME) return;
+    var keep=false; try{ keep=!!localStorage.getItem('ac_autologin'); }catch(e){}
+    if(keep){ _resetIdle(); return; } // 자동 로그인을 켠 사용자는 시간이 지나도 로그아웃하지 않음
+    try{ toast('활동이 없어 자동 로그아웃됐어요','var(--am)'); }catch(e){}
+    logout();
+  }, mins*60000);
+}
+// 앱으로 다시 돌아왔을 때(화면 전환·휴대폰 복귀) 로그인이 풀려 있으면 자동 로그인 재시도
+document.addEventListener('visibilitychange', function(){
+  try{ if(document.visibilityState==='visible' && !ME && localStorage.getItem('ac_autologin')){ if(tryAutoLogin()){ var _ap2=document.getElementById('app'); if(_ap2) _ap2.style.display=''; var _lg2=document.getElementById('login'); if(_lg2) _lg2.style.display='none'; } } }catch(e){}
+});
+// 자동 로그인 재시도 (서버 응답이 늦어도 포기하지 않음)
+function _autoRetry(n){
+  try{
+    if(ME) return;
+    if(!localStorage.getItem('ac_autologin')) return;
+    if(tryAutoLogin()){ var _a1=document.getElementById('app'); if(_a1) _a1.style.display=''; var _lg1=document.getElementById('login'); if(_lg1) _lg1.style.display='none'; return; }
+  }catch(e){}
+  if(n>0) setTimeout(function(){ _autoRetry(n-1); }, 3000);
 }
 ['click','keydown','touchstart','scroll'].forEach(function(ev){ try{ document.addEventListener(ev, _resetIdle, {passive:true}); }catch(e){} });
 function logout() {
@@ -16026,7 +16045,7 @@ _loadFirebase().then(function() {
     })();
     // 데이터 로드 후 자동 로그인 시도 (실패 시 3초 뒤 1회 재시도 — 명단이 늦게 로드돼도 튕기지 않게)
     if(!tryAutoLogin()){ var _ap0=document.getElementById('app'); if(_ap0) _ap0.style.display='none';
-      setTimeout(function(){ try{ if(!ME && localStorage.getItem('ac_autologin') && tryAutoLogin()){ var _a1=document.getElementById('app'); if(_a1) _a1.style.display=''; } }catch(e){} }, 3000);
+      setTimeout(function(){ _autoRetry(6); }, 1500);
     }
     // 자동 백업: 로드 15초 후(유형은행 로드 대기) 1회 + 1시간마다 확인(하루 1회만 저장됨)
     setTimeout(function(){ autoBackupTick(); }, 15000);
@@ -16063,7 +16082,7 @@ _loadFirebase().then(function() {
     console.warn('FB load failed:', e);
     applyDB(null);
     if(!tryAutoLogin()){ var _ap0=document.getElementById('app'); if(_ap0) _ap0.style.display='none';
-      setTimeout(function(){ try{ if(!ME && localStorage.getItem('ac_autologin') && tryAutoLogin()){ var _a1=document.getElementById('app'); if(_a1) _a1.style.display=''; } }catch(e){} }, 3000);
+      setTimeout(function(){ _autoRetry(6); }, 1500);
     }  // 오프라인에서도 자동 로그인
     setTimeout(function(){ autoBackupTick(); }, 15000);
     if(!window._autoBkTimer) window._autoBkTimer = setInterval(function(){ autoBackupTick(); }, 3600000);
