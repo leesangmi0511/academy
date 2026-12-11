@@ -4995,13 +4995,14 @@ function canSeeStudentCount() { return ME && ME.role==='owner'; }
 
 function renderHome() {
   if (!ME) return;
-  if (ME.role==='reviewer') { renderReviewerHome(); try{ pledgeCheckDue(); }catch(e){} return; }
+  if (ME.role==='reviewer') { renderReviewerHome(); try{ pledgeCheckDue(); }catch(e){} try{ ipNoticeMaybe(); }catch(e){} return; }
   if (isAdminLevel()) renderAdminHome();
   else renderTeacherHome();
   // 25일 이후 평가 알림 체크
   injectRiskBanner();injectNewbieBanner();injectExtraBanner();setTimeout(checkEvalReminder, 2000);
   // 약정 미확인이면 홈 진입 시마다 확인창 표시
   try{ pledgeCheckDue(); }catch(e){}
+  try{ ipNoticeMaybe(); }catch(e){}
 }
 
 // ── 수습실장(일지 검토 전용) 홈 ──
@@ -14179,7 +14180,7 @@ function _doLoginCore() {
   recordAccess();
   goTab('home');
   _resetIdle();
-  setTimeout(function(){ try{ checkEvalReminder(); }catch(e){} try{ checkNewEvents(); }catch(e){} try{ pledgeCheckDue(); }catch(e){} try{ chkGateMaybe(); }catch(e){} }, 800);
+  setTimeout(function(){ try{ checkEvalReminder(); }catch(e){} try{ checkNewEvents(); }catch(e){} try{ pledgeCheckDue(); }catch(e){} try{ ipNoticeMaybe(); }catch(e){} try{ chkGateMaybe(); }catch(e){} }, 800);
   return true;
 }
 // ═══ ✅ 출근 체크 게이트 (일지·주간계획·스티커 확인 / 주간계획 기한: 전 주 토 23:59) ═══
@@ -14365,6 +14366,39 @@ function pledgeFirstWorkday(person){
   }
   return y+'-'+('0'+(mo+1)).slice(-2)+'-01';
 }
+// ── 📢 자산 보호 안내 (처음 사용 시 + 매월 — 무단 도용·모방 금지) ──
+function ipNoticeMaybe(){
+  if(!ME || ME.role==='owner') return;
+  if(document.getElementById('ov-ipnotice')) return;
+  var ym=getYearMonth();
+  var acks=(DB.cfg&&DB.cfg.ipnAcks)||[];
+  var done=acks.some(function(a){ return a&&a.name===ME.name&&a.role===ME.role&&a.ym===ym; });
+  if(!done){ try{ if(localStorage.getItem('ac_ipn_'+ME.name)===ym) done=true; }catch(e){} }
+  if(done) return;
+  var first=!acks.some(function(a){ return a&&a.name===ME.name&&a.role===ME.role; });
+  var h='<div class="ov open" id="ov-ipnotice" style="display:flex;z-index:1300"><div class="modal">'
+    +'<div class="mt2">📢 앱 이용 안내</div>'
+    +'<div style="font-size:11px;color:var(--t2);margin-bottom:10px;text-align:center">'+(first?'처음 사용하시기 전에 꼭 읽어주세요':getYearMonth().slice(5)+'월 정기 안내 — 매월 1일 기준')+'</div>'
+    +'<div style="background:var(--s1);border:1.5px solid var(--rd);border-radius:12px;padding:12px 14px;font-size:12.5px;line-height:1.8;margin-bottom:10px">'
+    +'본 앱(루트탑 교무실)과 그 <b>내용·구성·기능·데이터 일체는 루트탑에듀의 자산</b>입니다.<br>'
+    +'<b style="color:var(--rd)">무단 도용·복제·모방·반출을 금지</b>하며, 화면 캡쳐·자료 유출을 포함해 외부(타 학원·제3자)에 제공할 수 없습니다.<br>'
+    +'위반 시 관리 약정과 관련 법령에 따라 책임을 질 수 있으며, 이 의무는 <b>퇴직 후에도 유지</b>됩니다.</div>'
+    +'<button class="btn" onclick="ipnAck()">확인했습니다</button>'
+    +'</div></div>';
+  document.body.insertAdjacentHTML('beforeend', h);
+}
+function ipnAck(){
+  if(!ME) return;
+  var ym=getYearMonth();
+  if(!DB.cfg.ipnAcks) DB.cfg.ipnAcks=[];
+  DB.cfg.ipnAcks.push({name:ME.name, role:ME.role, ym:ym, date:today(), ts:Date.now()});
+  DB.cfg.ipnAcks=DB.cfg.ipnAcks.slice(-500);
+  try{ localStorage.setItem('ac_ipn_'+ME.name, ym); }catch(e){}
+  try{ logChange('앱 이용 안내 확인', ME.name+' ('+ym+')'); }catch(e){}
+  saveAll();
+  var o=document.getElementById('ov-ipnotice'); if(o)o.remove();
+  toast('확인이 기록됐어요 ✓','var(--g)');
+}
 function pledgeCheckDue(){
   try{
     if(!ME || ME.role==='owner') return;
@@ -14380,7 +14414,7 @@ function pledgeCheckDue(){
   }catch(e){}
 }
 // 사용 중에도 오후 3시가 되면 확인창이 뜨도록 1분마다 점검
-setInterval(function(){ try{ if(ME) pledgeCheckDue(); }catch(e){} }, 60000);
+setInterval(function(){ try{ if(ME) pledgeCheckDue(); }catch(e){} try{ if(ME) ipNoticeMaybe(); }catch(e){} }, 60000);
 function showPledgeModal(){
   var ex=document.getElementById('ov-pledge'); if(ex) ex.remove();
   var cls=pledgeClauses(ME.role);
@@ -15276,7 +15310,7 @@ function tryAutoLogin() {
   recordAccess();
   goTab('home');
   _resetIdle();
-  setTimeout(function(){ try{ checkEvalReminder(); }catch(e){} try{ checkNewEvents(); }catch(e){} try{ pledgeCheckDue(); }catch(e){} try{ chkGateMaybe(); }catch(e){} }, 800);
+  setTimeout(function(){ try{ checkEvalReminder(); }catch(e){} try{ checkNewEvents(); }catch(e){} try{ pledgeCheckDue(); }catch(e){} try{ ipNoticeMaybe(); }catch(e){} try{ chkGateMaybe(); }catch(e){} }, 800);
   return true;
 }
 // 미사용 시 자동 로그아웃 (공용 기기 보호)
@@ -15651,6 +15685,7 @@ window._STATIC_OVS = window._STATIC_OVS || {};
 function _injectTopClose(ov){
   try{
     if(!ov || ov.nodeType!==1 || !ov.classList || !ov.classList.contains('ov')) return;
+    if(ov.id==='ov-chkgate'||ov.id==='ov-pledge'||ov.id==='ov-ipnotice') return;
     var m=null; for(var i=0;i<ov.children.length;i++){ if(ov.children[i].classList&&ov.children[i].classList.contains('modal')){ m=ov.children[i]; break; } }
     if(!m) return;
     for(var j=0;j<m.children.length;j++){ if(m.children[j].classList&&m.children[j].classList.contains('tc-x')) return; }
