@@ -5797,10 +5797,28 @@ function importFromHwApp() {
       addedStudents++;
     });
 
+    // ── 과제앱 명단에 없는 학생 → 퇴원 처리 제안 (추가만 되고 삭제가 안 되던 문제)
+    var hwNames = {};
+    hwStudents.forEach(function(u){ var f=u.mapValue&&u.mapValue.fields; var nm=f&&f.name&&f.name.stringValue; if(nm) hwNames[nm]=1; });
+    var goneStu = DB.stu.filter(function(st){ return st && st.name && !hwNames[st.name]; });
+    var removedStudents = 0;
+    if (goneStu.length) {
+      var _gn = goneStu.map(function(st){ return st.name; });
+      var _shown = _gn.slice(0,15).join(', ') + (_gn.length>15 ? ' 외 '+(_gn.length-15)+'명' : '');
+      if (confirm('과제앱 명단에 없는 학생이 '+goneStu.length+'명 있어요.\n\n'+_shown+'\n\n퇴원 처리하고 학원앱 명단에서 뺄까요?\n(🚪 퇴원 관리 목록에 기록이 남아 통계·강사 점수에 반영돼요)')) {
+        goneStu.forEach(function(st){
+          if(!Array.isArray(DB.withdrawn)) DB.withdrawn=[];
+          DB.withdrawn.push({name:st.name, teacher:st.teacher||'', class:st.class||'', date:today(), detected:today(), via:'import'});
+          var _ix=DB.stu.indexOf(st); if(_ix>=0) DB.stu.splice(_ix,1);
+          removedStudents++;
+        });
+      }
+    }
+
     // 불러온 학생들의 반을 과목으로 자동 생성
     var createdSubj = ensureSubjectsFromClasses();
 
-    if (addedTeachers>0 || addedStudents>0 || updatedStudents>0) logChange('과제앱 불러오기', '강사 '+addedTeachers+'명 · 학생 '+addedStudents+'명 추가 · '+updatedStudents+'명 반 변경');
+    if (addedTeachers>0 || addedStudents>0 || updatedStudents>0 || removedStudents>0) logChange('과제앱 불러오기', '강사 '+addedTeachers+'명 · 학생 '+addedStudents+'명 추가 · '+updatedStudents+'명 반 변경 · '+removedStudents+'명 퇴원 처리');
     saveAll();
     renderHome();
     renderProgress();
@@ -5814,6 +5832,7 @@ function importFromHwApp() {
     el.innerHTML =
       '✓ 강사 ' + addedTeachers + '명 추가 (중복 ' + skippedTeachers + '명 스킵)<br>' +
       '✓ 학생 ' + addedStudents + '명 추가, ' + updatedStudents + '명 반 변경 (중복 ' + skippedStudents + '명 스킵)<br>' +
+      (removedStudents ? '✓ 학생 ' + removedStudents + '명 퇴원 처리 (과제앱 명단에 없음)<br>' : (goneStu.length ? '· 과제앱에 없는 학생 ' + goneStu.length + '명은 그대로 뒀어요<br>' : '')) +
       '✓ 과목 ' + createdSubj + '개 자동 생성';
 
     toast('📥 과제 앱 명단을 불러왔어요 ✓');
@@ -6372,6 +6391,7 @@ function openTeacherEval(tName) {
   }
   updateEvalLevelUI();
   updateEvalScorePreview();
+  try{ window._tevalAuto=calcTeacherEvalAuto(tName); _renderTevalHints(); }catch(e){ window._tevalAuto=[]; }
   // 교재 진도(과제앱 자동 연동) 표시
   var tbEl=document.getElementById('eval-tb-auto');
   if(tbEl){
@@ -6438,6 +6458,18 @@ function updateEvalScorePreview() {
 function saveTeacherEval() {
   var t = DB.cfg.teachers.find(function(t){ return t.name === currentEvalTeacher; });
   if(!t) return;
+  // 앱 추천과 다르게 준 문항은 사유를 남김
+  var _auto=window._tevalAuto||[], _diff=[];
+  _auto.forEach(function(a2,i){ if(a2&&a2.rec&&currentEvalData[i]&&currentEvalData[i]!==a2.rec) _diff.push((i+1)+'번 '+a2.rec+'→'+currentEvalData[i]); });
+  var _note='';
+  if(_diff.length){
+    _note=window.prompt('앱 추천과 다르게 평가한 문항이 있어요: '+_diff.join(', ')+'\n조정 사유를 적어 주세요 (기록으로 남아요)', t.evalAdjNote||'');
+    if(_note===null) return;
+    _note=String(_note).trim();
+    if(!_note){ toast('추천과 다르게 줄 때는 사유가 필요해요','var(--rd)'); return; }
+  }
+  t.evalRec = _auto.map(function(a2){ return a2&&a2.rec||''; });
+  t.evalAdj = _diff; t.evalAdjNote = _note; t.evalBy = (ME&&ME.name)||'';
   t.evalScores = Object.assign({}, currentEvalData);
   t.evalTotal = calcEvalScore(currentEvalData);
   t.teachLevels = currentEvalLevels.slice();
@@ -6674,6 +6706,82 @@ function aevalUseRecAll(){
   for(var i=0;i<10;i++) updateAdminEvalItemUI(i);
   updateAdminEvalScorePreview();
   toast('✨ 추천 등급을 적용했어요 — 항목별로 바꿀 수 있어요','var(--g)');
+}
+// ── 📋 강사 평가 자동 추천 (앱 기록 근거 → 8문항별 상·중·하 추천, 팀장·실장 확정 · 다르게 주면 사유 기록) ──
+function _tevG(v,hi,mid){ return v===null||v===undefined||isNaN(v)?null:(v>=hi?'상':(v>=mid?'중':'하')); }
+function calcTeacherEvalAuto(name){
+  var out=[]; function G(rec,why){ out.push({rec:rec, why:why}); }
+  var tS=(DB.subj||[]).filter(function(s){ return s.teacher===name; });
+  var tSt=(DB.stu||[]).filter(function(s){ return s.teacher===name; });
+  var hasStu=tSt.length>0;
+  var prog=null; try{ var tR=tS.map(calcRate); prog=tR.length?Math.round(tR.reduce(function(a,b){return a+b;},0)/tR.length):null; }catch(e){}
+  var cons=null; try{ cons=hasStu?Math.round(tSt.filter(function(s){ return cSt(s).lv==='ok'; }).length/tSt.length*100):null; }catch(e){}
+  var hw=null; try{ hw=(hasStu&&typeof hwData!=='undefined'&&hwData&&hwData.fields&&typeof calcHwRate==='function')?Math.round(calcHwRate(name,tSt)):null; }catch(e){}
+  var book=null; try{ var b0=(hasStu&&typeof calcBookScore==='function')?calcBookScore(tSt):null; book=b0&&typeof b0.score==='number'?Math.round(b0.score):null; }catch(e){}
+  var diag=null; try{ var d0=(hasStu&&typeof calcDiagRate==='function')?calcDiagRate(tSt):null; diag=(d0===null||d0===undefined)?null:Math.round(d0); }catch(e){}
+  var tb=null; try{ tb=(typeof calcTextbookRate==='function')?calcTextbookRate(name):null; }catch(e){}
+  var tcResp=0; try{ tcResp=(typeof teacherChangeStat==='function')?(teacherChangeStat(name).resp||0):0; }catch(e){}
+  // 팀장일지 피드백 (최근 60일): 이 강사에게 준 피드백과 강사 반응 기록
+  var since=new Date(); since.setDate(since.getDate()-60); var sinceS=since.toISOString().slice(0,10);
+  var fbN=0, fbReact=0;
+  (DB.tjform||[]).forEach(function(e){ if(!e||(e.date||'')<sinceS) return; (e.fb||[]).forEach(function(r){ if(r&&(r.t||'').trim()===name){ fbN++; if((r.react||'').trim()) fbReact++; } }); });
+  // 공지 확인 (이번 달, 없으면 지난 달)
+  var ntAll=0, ntRead=0, ym=getYearMonth();
+  var pm=(function(){ var d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return d.toISOString().slice(0,7); })();
+  [ym,pm].some(function(m){ ntAll=0; ntRead=0; try{ (DB.notices||[]).forEach(function(n2){ if(!n2||String(n2.date||'').slice(0,7)!==m) return; ntAll++; if(n2.reads&&n2.reads[name]) ntRead++; }); }catch(_e){} return ntAll>0; });
+  var ntRate=ntAll?Math.round(ntRead/ntAll*100):null;
+  // 1. 소통 — 피드백에 대한 반응 기록 (없으면 공지 확인)
+  if(fbN) G(_tevG(Math.round(fbReact/fbN*100),80,50), '팀장일지 피드백 '+fbN+'건 중 강사 반응 기록 '+fbReact+'건');
+  else if(ntRate!==null) G(_tevG(ntRate,90,70), '피드백 기록 없음 · 공지 확인 '+ntRead+'/'+ntAll);
+  else G(null,'피드백·공지 기록 없음 — 직접 평가');
+  // 2. 능동적 — 진단지 스스로 발송 (없으면 교재 진도)
+  if(diag!==null) G(_tevG(diag,90,70), '진단지 발송률 '+diag+'%');
+  else if(tb!==null&&tb!==undefined) G(_tevG(tb,90,70), '교재 진도(과제앱) '+tb+'%');
+  else G(null,'진단지·교재 진도 기록 없음 — 직접 평가');
+  // 3. 협조적 — 공지 확인율
+  G(ntRate===null?null:_tevG(ntRate,90,70), ntRate===null?'공지 기록 없음 — 직접 평가':('공지 확인 '+ntRead+'/'+ntAll+' ('+ntRate+'%)'));
+  // 4. 일에 대한 믿음 — 교재검사 점수 (없으면 과제 이행률)
+  if(book!==null) G(_tevG(book,85,70), '교재검사 점수 '+book+'점');
+  else if(hw!==null) G(_tevG(hw,85,70), '교재검사 기록 없음 · 과제 이행률 '+hw+'%');
+  else G(null,'교재검사·과제 기록 없음 — 직접 평가');
+  // 5. 동료 간 협업 — 앱 기록이 적어 관리자 관찰 중심
+  G(null,'앱 기록으로 보기 어려운 문항 — 관리자가 직접 평가');
+  // 6. 솔선수범 — 진도 완료율
+  G(prog===null?null:_tevG(prog,95,85), prog===null?'담당 반 진도 기록 없음 — 직접 평가':('진도 완료율 '+prog+'%'));
+  // 7. 일의 효율 — 과제 이행률
+  G(hw===null?null:_tevG(hw,85,70), hw===null?'과제 기록 없음 — 직접 평가':('과제 이행률 '+hw+'%'));
+  // 8. 책임감 — 상담 이행률 · 담임 교체(본인 귀책)
+  if(cons!==null){ var r8=_tevG(cons,90,70); if(tcResp>0&&r8==='상') r8='중'; G(r8, '상담 이행률 '+cons+'%'+(tcResp?(' · 귀책 담임 교체 '+tcResp+'건'):'')); }
+  else G(null,'담당 학생 없음 — 직접 평가');
+  return out;
+}
+function _renderTevalHints(){
+  var auto=window._tevalAuto||[];
+  var old=document.getElementById('teval-autoall-bar'); if(old) old.remove();
+  var tn=document.getElementById('eval-teacher-name');
+  var nRec=auto.filter(function(x){ return x&&x.rec; }).length;
+  if(tn) tn.insertAdjacentHTML('afterend','<div id="teval-autoall-bar" style="margin-bottom:10px">'
+    +'<button onclick="tevalUseRecAll()" style="width:100%;background:var(--pu);color:#fff;border:none;border-radius:9px;padding:9px;font-weight:700;cursor:pointer;font-size:12.5px">✨ 추천대로 모두 적용 ('+nRec+'/8문항 · 앱 기록 근거)</button>'
+    +'<div style="font-size:9.5px;color:var(--t3);margin-top:3px;line-height:1.5;text-align:center">진도·상담·과제·교재검사·진단지·공지 확인·팀장일지 피드백 기록으로 계산한 추천이에요 — 추천과 다르게 주면 저장할 때 사유를 적어요</div></div>');
+  for(var i=0;i<8;i++){
+    var ex=document.getElementById('teval-hint-'+i); if(ex) ex.remove();
+    var chip=document.getElementById('eval-'+i+'-high'); if(!chip) continue;
+    var row=chip.parentElement&&chip.parentElement.parentElement; if(!row) continue;
+    var a2=auto[i]||{rec:null,why:''};
+    var col=a2.rec==='상'?'var(--g)':a2.rec==='중'?'var(--am)':a2.rec==='하'?'var(--rd)':'var(--t3)';
+    row.insertAdjacentHTML('afterend','<div id="teval-hint-'+i+'" style="font-size:10px;color:var(--t3);padding:4px 0 8px;line-height:1.5">📈 '+dEsc(a2.why||'')+' → 추천 <b style="color:'+col+'">'+(a2.rec||'직접 평가')+'</b>'
+      +(a2.rec?' <button onclick="tevalUseRec('+i+')" style="font-size:9.5px;background:var(--s2);border:1px solid var(--s3);border-radius:6px;padding:1px 8px;cursor:pointer;color:var(--acc);font-weight:700">적용</button>':'')+'</div>');
+  }
+}
+function tevalUseRec(i){
+  var a2=(window._tevalAuto||[])[i]; if(!a2||!a2.rec) return;
+  currentEvalData[i]=a2.rec; updateEvalItemUI(i); updateEvalScorePreview();
+}
+function tevalUseRecAll(){
+  (window._tevalAuto||[]).forEach(function(a2,i){ if(a2&&a2.rec) currentEvalData[i]=a2.rec; });
+  for(var i=0;i<8;i++) updateEvalItemUI(i);
+  updateEvalScorePreview();
+  toast('✨ 추천 점수를 적용했어요 — 문항별로 바꿀 수 있어요','var(--g)');
 }
 // ═══ 🏆 관리자 순위·점수 상세 (원장 전용) ═══
 var ADMIN_TGATE=70; // 강사 점수 기준선 — 미달이면 관리자 종합이 강사 점수를 넘지 못함
